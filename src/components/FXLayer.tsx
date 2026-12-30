@@ -13,6 +13,7 @@ const TONE_CLASSES: Record<FloatingFX['tone'], string> = {
   amber: 'text-amber-300 drop-shadow-[0_0_16px_rgba(245,158,11,0.85)]',
   crimson: 'text-rose-400 drop-shadow-[0_0_16px_rgba(244,63,94,0.9)]',
   emerald: 'text-emerald-300 drop-shadow-[0_0_18px_rgba(16,185,129,0.9)]',
+  gold: 'text-yellow-300 drop-shadow-[0_0_24px_rgba(251,191,36,0.95)]',
 };
 
 const TARGET_POS: Record<FloatingFX['target'], string> = {

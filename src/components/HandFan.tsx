@@ -32,7 +32,7 @@ export const HandFan: React.FC<HandFanProps> = ({ state, onPlayCard }) => {
             const fanAngle = isHovered ? 0 : offset * (count > 5 ? 2.4 : 3.0);
             const archY = isHovered ? -18 : Math.abs(offset) * Math.abs(offset) * 1.8;
             const overlapMargin = count > 5 ? -20 : count > 4 ? -10 : 4;
-            const preview = getLiveCardPreview(cardInst.defId, state);
+            const preview = getLiveCardPreview(cardInst.defId, state, Boolean(cardInst.upgraded));
 
             return (
               <motion.div
@@ -57,6 +57,7 @@ export const HandFan: React.FC<HandFanProps> = ({ state, onPlayCard }) => {
               >
                 <Card
                   defId={cardInst.defId}
+                  upgraded={Boolean(cardInst.upgraded)}
                   canPlay={canPlay}
                   shortcut={idx < 7 ? idx + 1 : undefined}
                   preview={preview}

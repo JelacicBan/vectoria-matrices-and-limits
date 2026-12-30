@@ -75,11 +75,13 @@ export const ProofDrawer: React.FC<ProofDrawerProps> = ({ open, onClose, entries
                 entries.map((entry) => {
                   const badge = OUTCOME_BADGE[entry.outcome];
                   const accentBorder =
-                    entry.discipline === 'linalg'
-                      ? 'border-l-cyan-400'
-                      : entry.discipline === 'analysis'
-                        ? 'border-l-amber-400'
-                        : 'border-l-rose-500';
+                    entry.discipline === 'rpg'
+                      ? 'border-l-yellow-400'
+                      : entry.discipline === 'linalg'
+                        ? 'border-l-cyan-400'
+                        : entry.discipline === 'analysis'
+                          ? 'border-l-amber-400'
+                          : 'border-l-rose-500';
                   return (
                     <div
                       key={entry.id}

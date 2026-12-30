@@ -10,7 +10,9 @@ interface SandboxBarProps {
   onToggleInfEnergy: () => void;
   onSetX0: (x0: number) => void;
   onSetFunction: (fnId: string) => void;
-  onTriggerHazard: (hazard: 'singular' | 'divergence' | 'skew' | 'reset_arena') => void;
+  onTriggerHazard: (
+    hazard: 'singular' | 'divergence' | 'skew' | 'reset_arena' | 'fill_overdrive',
+  ) => void;
 }
 
 export const SandboxBar: React.FC<SandboxBarProps> = ({
@@ -31,7 +33,6 @@ export const SandboxBar: React.FC<SandboxBarProps> = ({
             <FlaskConical className="h-3.5 w-3.5" /> SANDBOX LAB
           </span>
 
-          {/* Add any card to hand */}
           <div className="flex items-center gap-1">
             <select
               value={selectedCard}
@@ -59,13 +60,12 @@ export const SandboxBar: React.FC<SandboxBarProps> = ({
               onClick={() => onAddCard(selectedCard)}
               className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-950/80 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-900"
             >
-              <Plus className="h-3 w-3" /> Add Card
+              <Plus className="h-3 w-3" /> Karte
             </button>
           </div>
         </div>
 
-        {/* Curve & x0 controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <select
             value={state.analysis.functionId}
             onChange={(e) => onSetFunction(e.target.value)}
@@ -79,7 +79,7 @@ export const SandboxBar: React.FC<SandboxBarProps> = ({
             ))}
           </select>
 
-          <label className="flex items-center gap-1.5 font-mono text-[11px] text-amber-300">
+          <label className="flex items-center gap-1 font-mono text-[11px] text-amber-300">
             <span>x₀</span>
             <input
               type="range"
@@ -88,31 +88,37 @@ export const SandboxBar: React.FC<SandboxBarProps> = ({
               step={0.1}
               value={state.analysis.x0}
               onChange={(e) => onSetX0(parseFloat(e.target.value))}
-              className="w-20 accent-amber-400"
+              className="w-16 accent-amber-400"
             />
           </label>
 
-          {/* Hazard injectors */}
+          <button
+            type="button"
+            onClick={() => onTriggerHazard('fill_overdrive')}
+            className="rounded-md border border-amber-400/60 bg-amber-950/70 px-2 py-1 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-900"
+          >
+            100% ULT
+          </button>
           <button
             type="button"
             onClick={() => onTriggerHazard('singular')}
             className="rounded-md border border-rose-500/40 bg-rose-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-rose-200 transition hover:bg-rose-900/80"
           >
-            det=0 Lock
+            det=0
           </button>
           <button
             type="button"
             onClick={() => onTriggerHazard('divergence')}
             className="rounded-md border border-rose-500/40 bg-rose-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-rose-200 transition hover:bg-rose-900/80"
           >
-            +Divergence
+            +Div
           </button>
           <button
             type="button"
             onClick={() => onTriggerHazard('skew')}
             className="rounded-md border border-rose-500/40 bg-rose-950/60 px-2 py-1 font-mono text-[10px] font-semibold text-rose-200 transition hover:bg-rose-900/80"
           >
-            +Skew v
+            +Skew
           </button>
           <button
             type="button"
@@ -124,15 +130,15 @@ export const SandboxBar: React.FC<SandboxBarProps> = ({
             }`}
           >
             {state.infiniteEnergy ? <InfinityIcon className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-            {state.infiniteEnergy ? '∞ Energy' : 'Normal E'}
+            {state.infiniteEnergy ? '∞ Mana' : 'Mana'}
           </button>
           <button
             type="button"
             onClick={() => onTriggerHazard('reset_arena')}
             className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[10px] text-slate-300 transition hover:border-slate-500 hover:text-white"
-            title="Reset Arena Matrix and Analysis state"
+            title="Arena zurücksetzen"
           >
-            <RotateCcw className="h-3 w-3" /> Reset
+            <RotateCcw className="h-3 w-3" />
           </button>
         </div>
       </div>

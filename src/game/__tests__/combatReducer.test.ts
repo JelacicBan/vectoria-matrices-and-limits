@@ -80,4 +80,28 @@ describe('VECTORIA combat reducer integration', () => {
     expect(state.analysis.divergenceStacks).toBe(0);
     expect(state.proofLog[0].outcome).toBe('counter');
   });
+
+  it('supports MMORPG Overdrive Ultimate, Mana Potion, and Tavern Forging', () => {
+    let state = combatReducer(createInitialGameState(), {
+      type: 'START_RUN',
+      archetype: 'spectral_vanguard',
+      difficulty: 'chill',
+      sandboxMode: true,
+    });
+
+    // Mana Elixir grants +2 energy
+    const energyBefore = state.energy;
+    state = combatReducer(state, { type: 'USE_POTION', kind: 'mana' });
+    expect(state.energy).toBe(energyBefore + 2);
+    expect(state.rpg.manaPotions).toBe(0);
+
+    // Charge Overdrive to 100% and trigger Ultimate
+    state = combatReducer(state, { type: 'SANDBOX_TRIGGER_HAZARD', hazard: 'fill_overdrive' });
+    expect(state.rpg.overdrive).toBe(100);
+    const bossHpBefore = state.bossHp;
+    state = combatReducer(state, { type: 'USE_OVERDRIVE' });
+    expect(state.rpg.overdrive).toBe(0);
+    expect(state.bossHp).toBe(bossHpBefore - 32);
+    expect(state.playerShield).toBeGreaterThanOrEqual(20);
+  });
 });

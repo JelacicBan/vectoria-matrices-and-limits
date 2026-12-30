@@ -3,27 +3,27 @@ import {
   BookOpen,
   Compass,
   FlaskConical,
-  Heart,
   Home,
-  Layers,
-  Shield,
   Sigma,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
 import { sfx } from './audio/sfx';
 import { BOSSES } from './data/bosses';
 import { CARDS } from './data/cards';
+import { ActionBar } from './components/ActionBar';
 import { BossSigil } from './components/BossSigil';
+import { DungeonMapBar } from './components/DungeonMapBar';
 import { EigenChallengeModal } from './components/EigenChallengeModal';
 import { FXLayer } from './components/FXLayer';
 import { HandFan } from './components/HandFan';
+import { HeroFrame } from './components/HeroFrame';
 import { MathStageAnalysis } from './components/MathStageAnalysis';
 import { MathStageLinAlg } from './components/MathStageLinAlg';
 import { ProofDrawer } from './components/ProofDrawer';
 import { RewardScreen } from './components/RewardScreen';
 import { SandboxBar } from './components/SandboxBar';
+import { TavernScreen } from './components/TavernScreen';
 import { TitleScreen } from './components/TitleScreen';
 import { combatReducer, createInitialGameState } from './game/combatReducer';
 
@@ -33,18 +33,18 @@ export function App() {
   const [audioOn, setAudioOn] = useState(true);
   const lastProofIdRef = useRef<string | null>(null);
 
-  // Sync audio mute state
   useEffect(() => {
     sfx.enabled = audioOn;
   }, [audioOn]);
 
-  // Play contextual Web Audio SFX on new proofs & screen transitions
   useEffect(() => {
     const latest = state.proofLog[0];
     if (!latest || latest.id === lastProofIdRef.current) return;
     lastProofIdRef.current = latest.id;
 
-    if (latest.outcome === 'fizzle') {
+    if (latest.discipline === 'rpg') {
+      sfx.playOverdriveUlt();
+    } else if (latest.outcome === 'fizzle') {
       sfx.playSingularBuzz();
     } else if (latest.outcome === 'crit') {
       sfx.playCritImpact();
@@ -61,9 +61,13 @@ export function App() {
 
   useEffect(() => {
     if (state.screen === 'reward' || state.screen === 'victory') {
-      sfx.playVictory();
+      if (state.lastLoot?.leveledUp) {
+        sfx.playLevelUp();
+      } else {
+        sfx.playVictory();
+      }
     }
-  }, [state.screen]);
+  }, [state.screen, state.lastLoot]);
 
   const handlePlayCard = useCallback((cardUid: string) => {
     sfx.playCardSnap();
@@ -75,24 +79,50 @@ export function App() {
     dispatch({ type: 'END_TURN' });
   }, []);
 
-  // Keyboard shortcuts: 1-7 play card, Space end turn, P proof drawer, M mute
+  const handleUsePotion = useCallback((kind: 'hp' | 'mana') => {
+    sfx.playPotion();
+    dispatch({ type: 'USE_POTION', kind });
+  }, []);
+
+  const handleUseOverdrive = useCallback(() => {
+    sfx.playOverdriveUlt();
+    dispatch({ type: 'USE_OVERDRIVE' });
+  }, []);
+
+  // MMORPG Keyboard Shortcuts: 1-7 Cards, Q HP Potion, W Mana Elixir, R Overdrive Ult, Space End Turn, P Proofs, M Audio
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (state.screen !== 'battle') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
 
-      if (e.key === 'p' || e.key === 'P') {
+      const key = e.key.toLowerCase();
+      if (key === 'p') {
         e.preventDefault();
         setProofOpen((prev) => !prev);
         return;
       }
-      if (e.key === 'm' || e.key === 'M') {
+      if (key === 'm') {
         e.preventDefault();
         setAudioOn((prev) => !prev);
         return;
       }
       if (state.eigenChallenge) return;
 
+      if (key === 'q' && state.rpg.hpPotions > 0 && state.playerHp < state.playerMaxHp) {
+        e.preventDefault();
+        handleUsePotion('hp');
+        return;
+      }
+      if (key === 'w' && state.rpg.manaPotions > 0) {
+        e.preventDefault();
+        handleUsePotion('mana');
+        return;
+      }
+      if (key === 'r' && state.rpg.overdrive >= 100) {
+        e.preventDefault();
+        handleUseOverdrive();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         handleEndTurn();
@@ -119,16 +149,23 @@ export function App() {
     state.sandboxMode,
     state.infiniteEnergy,
     state.eigenChallenge,
+    state.rpg.hpPotions,
+    state.rpg.manaPotions,
+    state.rpg.overdrive,
+    state.playerHp,
+    state.playerMaxHp,
     handlePlayCard,
     handleEndTurn,
+    handleUsePotion,
+    handleUseOverdrive,
   ]);
 
   const handleExpireFx = useCallback((id: string) => {
     dispatch({ type: 'CLEAR_FX', id });
   }, []);
 
-  const bossId = state.bossOrder[state.bossIndex] ?? 'singular_determinant';
-  const boss = BOSSES[bossId] ?? BOSSES.singular_determinant;
+  const bossId = state.bossOrder[state.bossIndex] ?? 'nullspace_golem';
+  const boss = BOSSES[bossId] ?? BOSSES.nullspace_golem;
   const currentIntent = boss.intents[state.bossIntentIndex % boss.intents.length];
   const difficultyBonus = state.difficulty === 'klausur_hard' ? 3 : 0;
 
@@ -154,10 +191,39 @@ export function App() {
           />
         )}
 
+        {state.screen === 'tavern' && (
+          <TavernScreen
+            state={state}
+            onHeal={() => {
+              sfx.playPotion();
+              dispatch({ type: 'TAVERN_HEAL' });
+            }}
+            onBuyRelic={(relicId) => {
+              sfx.playCoin();
+              dispatch({ type: 'TAVERN_BUY_RELIC', relicId });
+            }}
+            onBuyPotion={(kind) => {
+              sfx.playCoin();
+              dispatch({ type: 'TAVERN_BUY_POTION', kind });
+            }}
+            onForgeCard={(deckIndex) => {
+              sfx.playLevelUp();
+              dispatch({ type: 'TAVERN_FORGE_CARD', deckIndex });
+            }}
+            onContinue={() => {
+              sfx.playMatrixLock();
+              dispatch({ type: 'TAVERN_CONTINUE_RAID' });
+            }}
+          />
+        )}
+
         {(state.screen === 'reward' || state.screen === 'victory' || state.screen === 'defeat') && (
           <RewardScreen
             state={state}
-            onPickReward={(cardDefId) => dispatch({ type: 'PICK_REWARD', cardDefId })}
+            onPickReward={(cardDefId) => {
+              sfx.playCoin();
+              dispatch({ type: 'PICK_REWARD', cardDefId });
+            }}
             onRestart={() =>
               dispatch({
                 type: 'START_RUN',
@@ -181,37 +247,29 @@ export function App() {
         {state.screen === 'battle' && (
           <div
             key={`shake_${state.shakeNonce}`}
-            className={`mx-auto flex min-h-screen max-w-[1440px] flex-col justify-between px-3 py-2.5 sm:px-5 ${shakeClass}`}
+            className={`mx-auto flex min-h-screen max-w-[1440px] flex-col justify-between px-3 py-2 sm:px-5 ${shakeClass}`}
           >
-            {/* ── TOP HUD BAR ───────────────────────────────────────── */}
-            <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#0b101d]/90 px-3.5 py-2 backdrop-blur-md">
-              <div className="flex items-center gap-3">
+            {/* ── TOP MMORPG RAID BAR ──────────────────────────────── */}
+            <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#0b101d]/92 px-3 py-1.5 backdrop-blur-md">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'RETURN_TITLE' })}
                   className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
-                  title="Return to Title Screen"
+                  title="Zur Klassenauswahl"
                 >
                   <Home className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">VECTORIA</span>
+                  <span className="hidden font-display font-bold sm:inline">VECTORIA</span>
                 </button>
 
-                <div className="flex items-center gap-2 font-mono text-xs">
-                  <span className="rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-slate-300">
-                    WARDEN {state.bossIndex + 1}/{state.bossOrder.length}
-                  </span>
-                  <span className="rounded border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 text-cyan-200">
-                    TURN {state.turn}
-                  </span>
-                  {state.streak > 0 && (
-                    <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-0.5 font-semibold text-emerald-300">
-                      STREAK ×{state.streak}
-                    </span>
-                  )}
-                </div>
+                <span className="rounded border border-cyan-500/30 bg-cyan-950/50 px-2 py-0.5 font-mono text-[11px] text-cyan-200">
+                  ZUG {state.turn}
+                </span>
+
+                <DungeonMapBar state={state} />
               </div>
 
-              {/* Right Toolbar Controls */}
+              {/* Right Toolbar */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -238,25 +296,23 @@ export function App() {
                   }`}
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span>Proofs ({state.proofLog.length})</span>
+                  <span>Beweise ({state.proofLog.length})</span>
                 </button>
 
                 <button
                   type="button"
                   id="btn-toggle-audio"
                   onClick={() => setAudioOn((a) => !a)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 transition hover:border-slate-500 hover:text-white"
-                  aria-label={audioOn ? 'Mute sound effects' : 'Unmute sound effects'}
-                  title={audioOn ? 'Audio ON (M)' : 'Audio OFF (M)'}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 transition hover:border-slate-500 hover:text-white"
+                  aria-label={audioOn ? 'Ton stummschalten' : 'Ton aktivieren'}
                 >
-                  {audioOn ? <Volume2 className="h-4 w-4 text-cyan-300" /> : <VolumeX className="h-4 w-4 text-slate-500" />}
+                  {audioOn ? <Volume2 className="h-3.5 w-3.5 text-cyan-300" /> : <VolumeX className="h-3.5 w-3.5 text-slate-500" />}
                 </button>
               </div>
             </header>
 
-            {/* Optional Sandbox Bar */}
             {state.sandboxMode && (
-              <div className="mt-2">
+              <div className="mt-1.5">
                 <SandboxBar
                   state={state}
                   onAddCard={(cardDefId) => dispatch({ type: 'SANDBOX_ADD_CARD', cardDefId })}
@@ -268,52 +324,52 @@ export function App() {
               </div>
             )}
 
-            {/* ── CENTER BATTLEFIELD: LIVE MATH STAGE + BOSS PANEL ─── */}
-            <main className="my-2.5 grid flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
-              {/* Live Math Stage (8 cols on desktop) */}
-              <section className="flex flex-col rounded-xl border border-slate-700/80 bg-[#0b101d]/90 p-2.5 shadow-2xl lg:col-span-8">
-                {/* Stage Switcher + Combat Toast */}
+            {/* ── CENTER BATTLEFIELD: ARCANE MATH STAGE + RAID FRAMES ─ */}
+            <main className="my-2 grid flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
+              {/* Left/Center: Live Spell Math Stage (7 cols) */}
+              <section className="flex flex-col rounded-xl border border-slate-700/80 bg-[#0b101d]/92 p-2.5 shadow-2xl lg:col-span-7">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex rounded-lg border border-slate-800 bg-[#070a12] p-0.5">
                     <button
                       type="button"
                       id="tab-stage-linalg"
                       onClick={() => dispatch({ type: 'SET_STAGE_VIEW', view: 'linalg' })}
-                      className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition ${
+                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
                         state.activeStageView === 'linalg'
                           ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       <Compass className="h-3.5 w-3.5" />
-                      LinAlg 2D Stage
+                      LinAlg Stage
                     </button>
                     <button
                       type="button"
                       id="tab-stage-analysis"
                       onClick={() => dispatch({ type: 'SET_STAGE_VIEW', view: 'analysis' })}
-                      className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition ${
+                      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
                         state.activeStageView === 'analysis'
                           ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       <Sigma className="h-3.5 w-3.5" />
-                      Analysis Curve Stage
+                      Analysis Stage
                     </button>
                   </div>
 
-                  {/* Live Combat Event Toast */}
                   {state.toast && (
                     <div
-                      className={`flex min-w-0 max-w-full flex-1 items-center justify-end gap-2 truncate rounded-lg border px-2.5 py-1 text-right font-mono text-[11px] ${
-                        state.toast.tone === 'emerald'
-                          ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
-                          : state.toast.tone === 'crimson'
-                            ? 'border-rose-500/50 bg-rose-950/60 text-rose-200'
-                            : state.toast.tone === 'amber'
-                              ? 'border-amber-500/35 bg-amber-950/40 text-amber-200'
-                              : 'border-cyan-500/35 bg-cyan-950/40 text-cyan-200'
+                      className={`flex min-w-0 max-w-full flex-1 items-center justify-end gap-1.5 truncate rounded-lg border px-2.5 py-1 text-right font-mono text-[11px] ${
+                        state.toast.tone === 'gold'
+                          ? 'border-amber-400/60 bg-amber-950/70 text-yellow-200'
+                          : state.toast.tone === 'emerald'
+                            ? 'border-emerald-500/40 bg-emerald-950/50 text-emerald-200'
+                            : state.toast.tone === 'crimson'
+                              ? 'border-rose-500/50 bg-rose-950/60 text-rose-200'
+                              : state.toast.tone === 'amber'
+                                ? 'border-amber-500/35 bg-amber-950/40 text-amber-200'
+                                : 'border-cyan-500/35 bg-cyan-950/40 text-cyan-200'
                       }`}
                     >
                       <span className="shrink-0 font-bold">{state.toast.title}:</span>
@@ -322,8 +378,7 @@ export function App() {
                   )}
                 </div>
 
-                {/* Live Interactive Viewport */}
-                <div className="relative h-[225px] w-full flex-1 sm:h-[245px] lg:min-h-[245px] lg:max-h-[340px]">
+                <div className="relative h-[220px] w-full flex-1 sm:h-[250px] lg:min-h-[270px]">
                   {state.activeStageView === 'linalg' ? (
                     <MathStageLinAlg stage={state.linalg} bossMatrix={boss.bossMatrix} />
                   ) : (
@@ -336,8 +391,8 @@ export function App() {
                 </div>
               </section>
 
-              {/* Right Column: Boss Sigil + Player Vitals & Controls (4 cols on desktop) */}
-              <aside className="flex flex-col justify-between gap-3 lg:col-span-4">
+              {/* Right: MMORPG Raid Boss Frame + Hero Unit Frame (5 cols) */}
+              <aside className="flex flex-col justify-between gap-2.5 lg:col-span-5">
                 <BossSigil
                   boss={boss}
                   hp={state.bossHp}
@@ -345,94 +400,28 @@ export function App() {
                   shield={state.bossShield}
                   intent={currentIntent}
                   difficultyBonus={difficultyBonus}
+                  hitNonce={state.rpg.bossHitNonce}
+                  raidLog={state.raidLog}
                 />
 
-                {/* Player Status + Energy + End Turn */}
-                <div className="rounded-xl border border-slate-700/80 bg-[#0d1322]/90 p-3.5 shadow-xl backdrop-blur-md">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      {/* HP */}
-                      <div className="flex items-center gap-1.5 font-mono text-sm font-bold text-slate-100">
-                        <Heart className="h-4 w-4 text-rose-400" />
-                        <span>
-                          {state.playerHp}
-                          <span className="text-xs font-normal text-slate-400">
-                            /{state.playerMaxHp}
-                          </span>
-                        </span>
-                      </div>
-
-                      {/* Shield */}
-                      <div
-                        className={`flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${
-                          state.playerShield > 0
-                            ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
-                            : 'border-slate-700/80 bg-slate-900 text-slate-400'
-                        }`}
-                      >
-                        <Shield className="h-3.5 w-3.5" />
-                        <span>{state.playerShield}</span>
-                      </div>
-                    </div>
-
-                    {/* Draw / Discard Counts */}
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-                      <span className="flex items-center gap-1" title="Draw Pile">
-                        <Layers className="h-3.5 w-3.5 text-cyan-400" /> {state.drawPile.length}
-                      </span>
-                      <span>·</span>
-                      <span title="Discard Pile">Disc {state.discardPile.length}</span>
-                    </div>
-                  </div>
-
-                  {/* Energy Pips + End Turn Button */}
-                  <div className="mt-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        {Array.from({ length: Math.max(state.maxEnergy, state.energy) }).map((_, i) => {
-                          const filled = i < state.energy || (state.sandboxMode && state.infiniteEnergy);
-                          return (
-                            <span
-                              key={i}
-                              className={`flex h-6 w-6 items-center justify-center rounded-md border transition ${
-                                filled
-                                  ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.45)]'
-                                  : 'border-slate-700 bg-slate-900 text-slate-600'
-                              }`}
-                            >
-                              <Zap className="h-3.5 w-3.5" />
-                            </span>
-                          );
-                        })}
-                      </div>
-                      <span className="font-mono text-xs font-bold text-cyan-200">
-                        {state.sandboxMode && state.infiniteEnergy ? '∞' : `${state.energy}/${state.maxEnergy}`}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      id="btn-end-turn"
-                      onClick={handleEndTurn}
-                      disabled={Boolean(state.eigenChallenge)}
-                      className="rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-600 to-rose-600 px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-white shadow-[0_0_20px_rgba(245,158,11,0.28)] transition hover:brightness-110 active:scale-95 disabled:opacity-50"
-                    >
-                      End Turn <span className="ml-1 font-mono text-[10px] opacity-80">[Space]</span>
-                    </button>
-                  </div>
-                </div>
+                <HeroFrame state={state} />
               </aside>
             </main>
 
-            {/* ── BOTTOM HAND FAN ──────────────────────────────────── */}
-            <footer className="relative">
+            {/* ── MMORPG ACTION BAR + HAND FAN ─────────────────────── */}
+            <footer className="space-y-1">
+              <ActionBar
+                state={state}
+                onUsePotion={handleUsePotion}
+                onUseOverdrive={handleUseOverdrive}
+                onEndTurn={handleEndTurn}
+              />
               <HandFan state={state} onPlayCard={handlePlayCard} />
             </footer>
           </div>
         )}
       </div>
 
-      {/* Overlays */}
       <FXLayer
         fxQueue={state.fxQueue}
         onExpire={handleExpireFx}

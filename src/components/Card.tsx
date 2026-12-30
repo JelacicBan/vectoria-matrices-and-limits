@@ -7,6 +7,7 @@ import { KaTeXMath } from './KaTeXMath';
 
 interface CardProps {
   defId: string;
+  upgraded?: boolean;
   canPlay: boolean;
   shortcut?: number;
   preview?: LiveCardPreview | null;
@@ -17,6 +18,7 @@ interface CardProps {
 
 export const Card: React.FC<CardProps> = ({
   defId,
+  upgraded = false,
   canPlay,
   shortcut,
   preview,
@@ -33,17 +35,23 @@ export const Card: React.FC<CardProps> = ({
 
   const isLinAlg = def.discipline === 'linalg';
 
-  const borderCls = isLinAlg
+  const borderCls = upgraded
     ? canPlay
-      ? 'border-cyan-500/45 hover:border-cyan-300/90'
-      : 'border-slate-700/70'
-    : canPlay
-      ? 'border-amber-500/45 hover:border-amber-300/90'
-      : 'border-slate-700/70';
+      ? 'border-amber-400/80 hover:border-yellow-300 shadow-[0_0_20px_rgba(245,158,11,0.22)]'
+      : 'border-amber-500/40'
+    : isLinAlg
+      ? canPlay
+        ? 'border-cyan-500/45 hover:border-cyan-300/90'
+        : 'border-slate-700/70'
+      : canPlay
+        ? 'border-amber-500/45 hover:border-amber-300/90'
+        : 'border-slate-700/70';
 
-  const glowShadow = isLinAlg
-    ? 'hover:shadow-[0_14px_34px_-8px_rgba(34,211,238,0.38)]'
-    : 'hover:shadow-[0_14px_34px_-8px_rgba(245,158,11,0.38)]';
+  const glowShadow = upgraded
+    ? 'hover:shadow-[0_14px_36px_-6px_rgba(251,191,36,0.48)]'
+    : isLinAlg
+      ? 'hover:shadow-[0_14px_34px_-8px_rgba(34,211,238,0.38)]'
+      : 'hover:shadow-[0_14px_34px_-8px_rgba(245,158,11,0.38)]';
 
   const topicPillCls = isLinAlg
     ? 'bg-cyan-950/90 text-cyan-300 border-cyan-500/35'
@@ -56,13 +64,15 @@ export const Card: React.FC<CardProps> = ({
       : 'border-amber-400/80 bg-amber-950 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.45)]';
 
   const previewCls =
-    preview?.tone === 'emerald'
-      ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
-      : preview?.tone === 'crimson'
-        ? 'border-rose-500/70 bg-rose-950/90 text-rose-200'
-        : preview?.tone === 'amber'
-          ? 'border-amber-500/40 bg-amber-950/80 text-amber-200'
-          : 'border-cyan-500/40 bg-cyan-950/80 text-cyan-200';
+    preview?.tone === 'gold'
+      ? 'border-amber-300/80 bg-amber-950/95 text-yellow-200 shadow-[0_0_10px_rgba(251,191,36,0.35)]'
+      : preview?.tone === 'emerald'
+        ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
+        : preview?.tone === 'crimson'
+          ? 'border-rose-500/70 bg-rose-950/90 text-rose-200'
+          : preview?.tone === 'amber'
+            ? 'border-amber-500/40 bg-amber-950/80 text-amber-200'
+            : 'border-cyan-500/40 bg-cyan-950/80 text-cyan-200';
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!interactive || isDragging || !cardRef.current) return;
@@ -166,6 +176,7 @@ export const Card: React.FC<CardProps> = ({
         <div className="flex items-center justify-between gap-1">
           <h3 className="truncate font-display text-[12.5px] font-bold leading-snug text-slate-50">
             {def.name}
+            {upgraded && <span className="ml-1 text-amber-300">+1</span>}
           </h3>
           {def.tag && (
             <span className="shrink-0 rounded bg-slate-800/90 px-1 py-0.5 font-mono text-[8px] font-semibold text-slate-300">

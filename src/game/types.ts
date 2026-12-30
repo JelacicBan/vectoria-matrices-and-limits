@@ -14,7 +14,32 @@ export type TopicId =
 
 export type DeckArchetype = 'spectral_vanguard' | 'series_architect' | 'mixed_exam';
 export type Difficulty = 'chill' | 'klausur_hard';
-export type ScreenView = 'title' | 'battle' | 'reward' | 'victory' | 'defeat';
+export type ScreenView = 'title' | 'battle' | 'reward' | 'tavern' | 'victory' | 'defeat';
+
+export interface HeroClassDef {
+  id: DeckArchetype;
+  className: string;
+  roleTitle: string;
+  disciplineLabel: string;
+  passiveName: string;
+  passiveDesc: string;
+  ultimateName: string;
+  ultimateDesc: string;
+  baseHp: number;
+  accent: 'cyan' | 'amber' | 'emerald';
+  formula: string;
+  topics: string[];
+}
+
+export interface RelicDef {
+  id: string;
+  name: string;
+  slot: 'weapon' | 'grimoire' | 'amulet';
+  rarity: 'rare' | 'epic' | 'legendary';
+  cost: number;
+  icon: 'sword' | 'book' | 'shield' | 'flame' | 'gem' | 'crown';
+  description: string;
+}
 
 export interface CardDef {
   id: string;
@@ -26,16 +51,21 @@ export interface CardDef {
   cost: number;
   formulaLatex: string;
   description: string;
-  sequenceValue: number; // Used for Monotonic Bound tracking
+  sequenceValue: number;
   rarity: 'core' | 'advanced' | 'theorem';
   kind: 'attack' | 'skill' | 'matrix' | 'theorem';
-  /** Short badge tag e.g. "CHAIN", "COUNTER", "CRIT" */
   tag?: string;
 }
 
 export interface CardInstance {
   uid: string;
   defId: string;
+  upgraded?: boolean;
+}
+
+export interface DeckEntry {
+  defId: string;
+  upgraded?: boolean;
 }
 
 export type BossIntentType =
@@ -51,9 +81,7 @@ export interface BossIntent {
   name: string;
   type: BossIntentType;
   damage: number;
-  /** For epsilon-delta comparison on analysis attacks */
   attackDelta?: number;
-  /** For boss shield gain */
   shieldGain?: number;
   description: string;
   formulaLatex: string;
@@ -64,15 +92,17 @@ export interface BossDef {
   id: string;
   name: string;
   title: string;
+  tier: 'miniboss' | 'raid_boss' | 'world_boss';
+  level: number;
   discipline: Discipline | 'hybrid';
   baseHp: number;
   hardHp: number;
-  /** Boss reference matrix for Eigen-Strike & phase visualization */
+  xpReward: number;
+  goldReward: number;
   bossMatrix: Mat2;
-  /** Boss Analysis function ID */
   functionId: string;
   flavor: string;
-  sigil: 'determinant' | 'series' | 'warden';
+  sigil: 'golem' | 'determinant' | 'series' | 'warden';
   intents: BossIntent[];
 }
 
@@ -80,17 +110,24 @@ export interface ProofEntry {
   id: string;
   turn: number;
   cardName: string;
-  discipline: Discipline | 'hazard';
+  discipline: Discipline | 'hazard' | 'rpg';
   outcome: 'success' | 'crit' | 'fizzle' | 'counter' | 'shield';
   summary: string;
   linesLatex: string[];
+}
+
+export interface RaidLogEntry {
+  id: string;
+  turn: number;
+  text: string;
+  tone: 'cyan' | 'amber' | 'crimson' | 'emerald' | 'gold';
 }
 
 export interface FloatingFX {
   id: string;
   text: string;
   subtext?: string;
-  tone: 'cyan' | 'amber' | 'crimson' | 'emerald';
+  tone: 'cyan' | 'amber' | 'crimson' | 'emerald' | 'gold';
   target: 'boss' | 'player' | 'stage';
   isCrit?: boolean;
 }
@@ -129,7 +166,7 @@ export interface AnalysisStageState {
   functionId: string;
   x0: number;
   prevX0: number;
-  derivativeBuff: number; // Next attack/curve bonus from Differentiate
+  derivativeBuff: number;
   chainRuleActive: boolean;
   analysisCardsPlayedThisTurn: number;
   epsilonWard: { epsilon: number; delta: number } | null;
@@ -144,6 +181,23 @@ export interface AnalysisStageState {
   tangentFlashAt: number | null;
 }
 
+export interface HeroRpgState {
+  level: number;
+  xp: number;
+  xpToNext: number;
+  gold: number;
+  attackBonus: number; // Scales with Level + Relics
+  overdrive: number; // 0..100 Ultimate Limit Break gauge
+  hpPotions: number;
+  manaPotions: number;
+  relics: string[]; // RelicDef IDs
+  comboCount: number;
+  lastDisciplinePlayed: Discipline | null;
+  analysisCastCounter: number; // For Chrono Mage passive
+  bossHitNonce: number; // Triggers boss hit recoil flash
+  heroHitNonce: number; // Triggers hero hit recoil flash
+}
+
 export interface GameState {
   screen: ScreenView;
   archetype: DeckArchetype;
@@ -151,11 +205,15 @@ export interface GameState {
   sandboxMode: boolean;
   infiniteEnergy: boolean;
 
-  // Run progress
+  // Raid / Dungeon progression
   bossIndex: number;
   bossOrder: string[];
-  masterDeck: string[]; // CardDef IDs
+  masterDeck: DeckEntry[];
   rewardChoices: string[];
+  rewardRelicChoices: string[];
+  tavernShopRelics: string[];
+  tavernVisitedAfterBoss: number | null;
+  lastLoot: { xp: number; gold: number; leveledUp: boolean } | null;
 
   // Combat entities
   turn: number;
@@ -178,19 +236,23 @@ export interface GameState {
   cardsPlayedThisTurn: number;
   streak: number;
 
+  // MMORPG Hero state
+  rpg: HeroRpgState;
+
   // Live Math Stage state
   activeStageView: Discipline;
   linalg: LinAlgStageState;
   analysis: AnalysisStageState;
 
-  // Interactive modals, feedback, proofs
+  // Interactive modals, feedback, logs
   eigenChallenge: EigenChallengeState | null;
   proofLog: ProofEntry[];
+  raidLog: RaidLogEntry[];
   toast: {
     id: string;
     title: string;
     detail: string;
-    tone: 'cyan' | 'amber' | 'crimson' | 'emerald';
+    tone: 'cyan' | 'amber' | 'crimson' | 'emerald' | 'gold';
   } | null;
   fxQueue: FloatingFX[];
   shakeKind: 'none' | 'heavy' | 'fizzle';
