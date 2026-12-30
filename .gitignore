@@ -20,3 +20,6 @@ upload/
 .bashrc
 .bash_logout
 .bash_history
+android-apk/build/
+android-apk/*.keystore
+*.apk
