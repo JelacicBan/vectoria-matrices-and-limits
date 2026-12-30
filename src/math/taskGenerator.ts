@@ -29,6 +29,30 @@ export interface MathTask {
   explanationText: string;
   /** Seconds for golden Speed-Crit bonus */
   bonusSeconds: number;
+  /** True for ultra-fast 2-button Wahr/Falsch Blitz-Konter tasks */
+  isTrueFalse?: boolean;
+  /** True for elevated Klausur-Profi difficulty tasks (+25% bonus gold) */
+  isKlausurPro?: boolean;
+}
+
+/**
+ * Deterministic string-seeded PRNG (Mulberry32) so two friends using the same
+ * Seed-Code (e.g. "KLAUSUR-42") receive the EXACT same math tasks in order!
+ */
+export function createSeededRng(seedStr: string): () => number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i += 1) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = h >>> 0 || 1337;
+  return () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 function randInt(min: number, max: number, rng: () => number): number {
@@ -99,7 +123,166 @@ function buildTextOptions(
   return shuffleWithRng(raw, rng);
 }
 
+// ── WAHR / FALSCH BLITZ-KONTER (2-Sekunden-Schildkarten!) ───────────────────
+
+interface TrueFalseItem {
+  id: string;
+  topic: TaskTopic;
+  discipline: 'linalg' | 'analysis';
+  statement: string;
+  formulaLatex: string;
+  isTrue: boolean;
+  explanation: string;
+}
+
+const TRUE_FALSE_BANK: TrueFalseItem[] = [
+  {
+    id: 'tf_diff_cont',
+    topic: 'stetigkeit',
+    discipline: 'analysis',
+    statement: 'Jede differenzierbare Funktion ist automatisch stetig.',
+    formulaLatex: 'f \\text{ diffbar} \\implies f \\text{ stetig}',
+    isTrue: true,
+    explanation: 'Stimmt! Differenzierbarkeit ist stärker als Stetigkeit (Umkehrung gilt nicht, z. B. |x|).',
+  },
+  {
+    id: 'tf_cont_diff',
+    topic: 'stetigkeit',
+    discipline: 'analysis',
+    statement: 'Jede stetige Funktion ist überall differenzierbar.',
+    formulaLatex: 'f \\text{ stetig} \\implies f \\text{ diffbar}',
+    isTrue: false,
+    explanation: 'Falsch! Gegenbeispiel: f(x) = |x| ist bei x = 0 stetig, aber hat einen Knick.',
+  },
+  {
+    id: 'tf_det_zero_inv',
+    topic: 'determinanten',
+    discipline: 'linalg',
+    statement: 'Wenn det(A) = 0 ist, dann ist A invertierbar.',
+    formulaLatex: '\\det(A) = 0 \\implies \\exists\\, A^{-1}',
+    isTrue: false,
+    explanation: 'Falsch! Eine Matrix ist genau dann invertierbar, wenn det(A) ≠ 0 gilt.',
+  },
+  {
+    id: 'tf_harmonic_conv',
+    topic: 'reihen',
+    discipline: 'analysis',
+    statement: 'Die harmonische Reihe konvergiert gegen einen endlichen Wert.',
+    formulaLatex: '\\sum_{n=1}^{\\infty} \\frac{1}{n} < \\infty',
+    isTrue: false,
+    explanation: 'Falsch! Die harmonische Reihe divergiert gegen +∞ (obwohl 1/n → 0).',
+  },
+  {
+    id: 'tf_mat_commute',
+    topic: 'matrizen',
+    discipline: 'linalg',
+    statement: 'Für alle 2×2-Matrizen gilt immer A · B = B · A.',
+    formulaLatex: 'A \\cdot B = B \\cdot A \\;\\forall A,B',
+    isTrue: false,
+    explanation: 'Falsch! Matrixmultiplikation ist im Allgemeinen NICHT kommutativ.',
+  },
+  {
+    id: 'tf_det_prod',
+    topic: 'determinanten',
+    discipline: 'linalg',
+    statement: 'Die Determinante eines Produkts ist das Produkt der Determinanten.',
+    formulaLatex: '\\det(A \\cdot B) = \\det(A) \\cdot \\det(B)',
+    isTrue: true,
+    explanation: 'Richtig! Der Determinanten-Multiplikationssatz gilt für alle n×n-Matrizen.',
+  },
+  {
+    id: 'tf_det_transpose',
+    topic: 'matrizen',
+    discipline: 'linalg',
+    statement: 'Transponieren ändert die Determinante einer Matrix nicht.',
+    formulaLatex: '\\det(A^T) = \\det(A)',
+    isTrue: true,
+    explanation: 'Richtig! A und Aᵀ haben immer exakt dieselbe Determinante.',
+  },
+  {
+    id: 'tf_nullfolge_reihe',
+    topic: 'reihen',
+    discipline: 'analysis',
+    statement: 'Wenn aₙ → 0 gilt, konvergiert die Reihe Σ aₙ immer.',
+    formulaLatex: 'a_n \\to 0 \\implies \\sum a_n \\text{ konvergiert}',
+    isTrue: false,
+    explanation: 'Falsch! aₙ → 0 ist nur notwendig, nicht hinreichend (Gegenbeispiel: 1/n).',
+  },
+  {
+    id: 'tf_ortho_dot',
+    topic: 'vektorraeume',
+    discipline: 'linalg',
+    statement: 'Zwei Vektoren sind genau dann orthogonal, wenn ihr Skalarprodukt 0 ist.',
+    formulaLatex: 'u \\perp v \\iff \\langle u, v \\rangle = 0',
+    isTrue: true,
+    explanation: 'Richtig! 90°-Winkel entspricht cos(90°) = 0, also ⟨u, v⟩ = 0.',
+  },
+  {
+    id: 'tf_monotone_bound',
+    topic: 'folgen',
+    discipline: 'analysis',
+    statement: 'Jede monoton wachsende und nach oben beschränkte Folge konvergiert.',
+    formulaLatex: 'a_n \\uparrow \\;\\land\\; a_n \\le M \\implies \\exists \\lim a_n',
+    isTrue: true,
+    explanation: 'Richtig! Das ist das Monotoniekriterium aus Analysis 1.',
+  },
+];
+
+export function genTrueFalseTask(
+  discipline: 'linalg' | 'analysis' | 'any',
+  rng: () => number,
+): MathTask {
+  const pool =
+    discipline === 'any'
+      ? TRUE_FALSE_BANK
+      : TRUE_FALSE_BANK.filter((item) => item.discipline === discipline);
+  const item = pick(pool.length > 0 ? pool : TRUE_FALSE_BANK, rng);
+
+  return {
+    id: item.id,
+    topic: item.topic,
+    topicBadge: '⚡ Blitz-Check',
+    discipline: item.discipline,
+    prompt: item.statement,
+    formulaLatex: item.formulaLatex,
+    options: [
+      { id: 'tf_true', latex: '\\text{WAHR ✓}', isCorrect: item.isTrue },
+      { id: 'tf_false', latex: '\\text{FALSCH ✕}', isCorrect: !item.isTrue },
+    ],
+    explanationLatex: item.formulaLatex,
+    explanationText: item.explanation,
+    bonusSeconds: 5,
+    isTrueFalse: true,
+  };
+}
+
+// ── STANDARD & KLAUSUR-PROFI GENERATORS ─────────────────────────────────────
+
 function genDeterminantTask(rng: () => number, hard: boolean): MathTask {
+  // Klausur-Profi: 3×3 upper-triangular determinant!
+  if (hard && rng() < 0.45) {
+    const d1 = randInt(1, 4, rng);
+    const d2 = randInt(-3, 4, rng) || 2;
+    const d3 = randInt(1, 3, rng);
+    const u1 = randInt(1, 5, rng);
+    const u2 = randInt(-2, 4, rng);
+    const u3 = randInt(1, 4, rng);
+    const det = d1 * d2 * d3;
+    return {
+      id: `det3_${d1}_${d2}_${d3}`,
+      topic: 'determinanten',
+      topicBadge: '3×3 Det (Pro)',
+      discipline: 'linalg',
+      prompt: 'Berechne die 3×3-Determinante!',
+      formulaLatex: `\\det\\begin{pmatrix}${d1} & ${u1} & ${u2}\\\\ 0 & ${d2} & ${u3}\\\\ 0 & 0 & ${d3}\\end{pmatrix} = \\;?`,
+      options: buildNumericOptions(det, [d1 + d2 + d3, d1 * d2, -det, det + u1], rng),
+      explanationLatex: `\\det(A) = ${d1}\\cdot(${d2})\\cdot${d3} = ${det}`,
+      explanationText: `Dreiecksmatrix → einfach Hauptdiagonale multiplizieren: ${d1}·${d2}·${d3} = ${det}!`,
+      bonusSeconds: 7,
+      isKlausurPro: true,
+    };
+  }
+
   const min = hard ? -4 : 1;
   const max = hard ? 5 : 4;
   const a = randInt(min, max, rng) || 2;
@@ -188,6 +371,26 @@ function genMatrixTask(rng: () => number, hard: boolean): MathTask {
 }
 
 function genVectorTask(rng: () => number, hard: boolean): MathTask {
+  // Klausur-Profi: Dimensionssatz dim ker(A) = n - rg(A)
+  if (hard && rng() < 0.45) {
+    const n = pick([3, 4, 5], rng);
+    const rg = randInt(1, n - 1, rng);
+    const dimKer = n - rg;
+    return {
+      id: `ker_${n}_${rg}`,
+      topic: 'vektorraeume',
+      topicBadge: 'Dimensionssatz (Pro)',
+      discipline: 'linalg',
+      prompt: `A ist eine ${n}×${n}-Matrix mit rg(A) = ${rg}. Was ist dim ker(A)?`,
+      formulaLatex: `\\dim\\ker(A) + \\mathrm{rg}(A) = ${n}`,
+      options: buildNumericOptions(dimKer, [rg, n, dimKer + 1, 0], rng),
+      explanationLatex: `\\dim\\ker(A) = ${n} - ${rg} = ${dimKer}`,
+      explanationText: `Dimensionssatz: Spaltenzahl ${n} minus Rang ${rg} = ${dimKer}!`,
+      bonusSeconds: 7,
+      isKlausurPro: true,
+    };
+  }
+
   const mode = rng() < 0.65 ? 'dot' : 'rank';
   if (mode === 'dot') {
     const u1 = randInt(hard ? -3 : 1, 4, rng);
@@ -209,7 +412,6 @@ function genVectorTask(rng: () => number, hard: boolean): MathTask {
     };
   }
 
-  // Quick rank / invertibility intuition check
   const k = randInt(2, 4, rng);
   const a = randInt(1, 3, rng);
   const b = randInt(1, 3, rng);
@@ -231,7 +433,6 @@ function genEigenTask(rng: () => number, hard: boolean): MathTask {
   const l1 = randInt(hard ? -3 : 2, 6, rng);
   const l2 = randInt(1, 5, rng);
   const off = randInt(1, 4, rng);
-  // Upper triangular matrix -> eigenvalues are directly on the diagonal!
   const targetLargest = l1 !== l2;
   const ans = targetLargest ? Math.max(l1, l2) : l1;
   return {
@@ -249,10 +450,29 @@ function genEigenTask(rng: () => number, hard: boolean): MathTask {
 }
 
 function genDerivativeTask(rng: () => number, hard: boolean): MathTask {
+  // Klausur-Profi: Kettenregel e^(k*x) or Taylor polynomial coefficient!
+  if (hard && rng() < 0.48) {
+    const k = randInt(2, 5, rng);
+    const a = randInt(1, 3, rng);
+    const ans = a * k;
+    return {
+      id: `chain_exp_${a}_${k}`,
+      topic: 'ableitungen',
+      topicBadge: 'Kettenregel (Pro)',
+      discipline: 'analysis',
+      prompt: "Berechne f'(0) mit der Kettenregel!",
+      formulaLatex: `f(x) = ${a === 1 ? '' : a}e^{${k}x} \\implies f'(0) = \\;?`,
+      options: buildNumericOptions(ans, [a, k, a + k, ans * k], rng),
+      explanationLatex: `f'(x) = ${ans}e^{${k}x} \\implies f'(0) = ${ans}`,
+      explanationText: `Innere Ableitung ${k} vorziehen, e⁰ = 1 → f'(0) = ${ans}!`,
+      bonusSeconds: 7,
+      isKlausurPro: true,
+    };
+  }
+
   const a = randInt(1, hard ? 4 : 3, rng);
   const b = randInt(1, 5, rng);
   const x0 = randInt(1, 3, rng);
-  // f(x) = a*x^2 + b*x -> f'(x) = 2*a*x + b
   const slope = 2 * a * x0 + b;
   const fVal = a * x0 * x0 + b * x0;
 
@@ -273,7 +493,6 @@ function genDerivativeTask(rng: () => number, hard: boolean): MathTask {
 function genExtremaTask(rng: () => number, hard: boolean): MathTask {
   const h = randInt(hard ? -4 : 1, 5, rng) || 2;
   const c = randInt(1, 7, rng);
-  // f(x) = x^2 - 2h*x + c -> f'(x) = 2x - 2h = 0 -> x = h
   const twoH = -2 * h;
   const signTerm = twoH >= 0 ? `+ ${twoH}x` : `- ${Math.abs(twoH)}x`;
 
@@ -282,7 +501,7 @@ function genExtremaTask(rng: () => number, hard: boolean): MathTask {
     topic: 'extrema',
     topicBadge: 'Extremstelle',
     discipline: 'analysis',
-    prompt: 'Wo liegt das Minimum (f\'(x) = 0)?',
+    prompt: "Wo liegt das Minimum (f'(x) = 0)?",
     formulaLatex: `f(x) = x^2 ${signTerm} + ${c} \\implies x^* = \\;?`,
     options: buildNumericOptions(h, [-h, 2 * h, c, 0], rng),
     explanationLatex: `f'(x) = 2x ${twoH >= 0 ? '+' : '-'} ${Math.abs(twoH)} = 0 \\implies x^* = ${h}`,
@@ -292,6 +511,29 @@ function genExtremaTask(rng: () => number, hard: boolean): MathTask {
 }
 
 function genLimitTask(rng: () => number, hard: boolean): MathTask {
+  // Klausur-Profi: Satz von L'Hôpital (sin(kx)/x or (e^(kx)-1)/x at x->0)!
+  if (hard && rng() < 0.5) {
+    const k = randInt(2, 7, rng);
+    const useSin = rng() < 0.5;
+    return {
+      id: `lhop_${useSin ? 'sin' : 'exp'}_${k}`,
+      topic: 'folgen',
+      topicBadge: "L'Hôpital (Pro)",
+      discipline: 'analysis',
+      prompt: "Löse den 0/0-Grenzwert mit L'Hôpital!",
+      formulaLatex: useSin
+        ? `\\lim_{x\\to 0} \\frac{\\sin(${k}x)}{x} = \\;?`
+        : `\\lim_{x\\to 0} \\frac{e^{${k}x} - 1}{x} = \\;?`,
+      options: buildNumericOptions(k, [1, 0, k * 2, k - 1], rng),
+      explanationLatex: useSin
+        ? `\\lim_{x\\to 0} \\frac{${k}\\cos(${k}x)}{1} = ${k}`
+        : `\\lim_{x\\to 0} \\frac{${k}e^{${k}x}}{1} = ${k}`,
+      explanationText: `Zähler und Nenner getrennt ableiten (L'Hôpital) ergibt genau ${k}!`,
+      bonusSeconds: 7,
+      isKlausurPro: true,
+    };
+  }
+
   const c = randInt(1, 3, rng);
   const ratio = randInt(hard ? 2 : 1, 5, rng);
   const a = c * ratio;
@@ -312,7 +554,24 @@ function genLimitTask(rng: () => number, hard: boolean): MathTask {
   };
 }
 
-function genSeriesTask(rng: () => number): MathTask {
+function genSeriesTask(rng: () => number, hard: boolean): MathTask {
+  if (hard && rng() < 0.4) {
+    // Taylor / Euler identity check!
+    return {
+      id: 'euler_id',
+      topic: 'reihen',
+      topicBadge: 'Euler-Identität (Pro)',
+      discipline: 'analysis',
+      prompt: 'Welchen Wert hat die berühmte Euler-Formel?',
+      formulaLatex: `e^{i\\pi} + 1 = \\;?`,
+      options: buildNumericOptions(0, [1, -1, 2], rng),
+      explanationLatex: `e^{i\\pi} = \\cos(\\pi) + i\\sin(\\pi) = -1 \\implies e^{i\\pi}+1 = 0`,
+      explanationText: 'Da e^(iπ) = −1 gilt, ist e^(iπ) + 1 = 0!',
+      bonusSeconds: 6,
+      isKlausurPro: true,
+    };
+  }
+
   const presets = [
     { a: 1, qTex: '\\tfrac{1}{2}', ans: 2, wrongs: [1, 4, 3], exp: '\\frac{1}{1 - 1/2} = 2' },
     { a: 2, qTex: '\\tfrac{1}{2}', ans: 4, wrongs: [2, 1, 6], exp: '\\frac{2}{1 - 1/2} = 4' },
@@ -375,19 +634,62 @@ function genContinuityTask(rng: () => number): MathTask {
   };
 }
 
+export function generateTaskForTopic(
+  topic: TaskTopic,
+  hard = false,
+  rng: () => number = Math.random,
+): MathTask {
+  switch (topic) {
+    case 'determinanten':
+      return genDeterminantTask(rng, hard);
+    case 'matrizen':
+      return genMatrixTask(rng, hard);
+    case 'vektorraeume':
+      return genVectorTask(rng, hard);
+    case 'eigenwerte':
+      return genEigenTask(rng, hard);
+    case 'ableitungen':
+      return genDerivativeTask(rng, hard);
+    case 'extrema':
+      return genExtremaTask(rng, hard);
+    case 'folgen':
+      return genLimitTask(rng, hard);
+    case 'reihen':
+      return genSeriesTask(rng, hard);
+    case 'stetigkeit':
+      return genContinuityTask(rng);
+  }
+}
+
 /**
- * Maps any VECTORIA card ID to its exact university math topic and generates
- * a fresh, fast, deterministic multiple-choice task.
+ * Maps any VECTORIA card ID (including new v2.0 Legendaries!) to its exact university
+ * math topic and generates a fresh, fast, deterministic challenge.
+ * Fast 2-Elixir shield/defense cards trigger 2-button Wahr/Falsch Blitz-Konter!
  */
 export function generateTaskForCard(
   cardDefId: string,
   hard = false,
   rng: () => number = Math.random,
+  preferWeakTopic?: TaskTopic | null,
 ): MathTask {
+  // Fast 2-Elixir Shield & Counter cards -> ultra-snappy Wahr/Falsch Blitz-Check!
+  if (cardDefId === 'subspace_shield' || cardDefId === 'rank_restore') {
+    return genTrueFalseTask('linalg', rng);
+  }
+  if (cardDefId === 'monotonic_bound' || cardDefId === 'cauchy_wall') {
+    return genTrueFalseTask('analysis', rng);
+  }
+
+  // If in Fehler-Rache mode and a weak topic is prioritized, drill it!
+  if (preferWeakTopic && rng() < 0.65) {
+    return generateTaskForTopic(preferWeakTopic, hard, rng);
+  }
+
   switch (cardDefId) {
     case 'determinant_burst':
     case 'inverse_matrix':
-      return genDeterminantTask(rng, hard);
+    case 'gauss_cannon':
+      return genDeterminantTask(rng, hard || cardDefId === 'gauss_cannon');
 
     case 'shear_matrix':
     case 'rotation_matrix':
@@ -398,31 +700,32 @@ export function generateTaskForCard(
 
     case 'linear_combination':
     case 'basis_change':
-    case 'subspace_shield':
     case 'gram_schmidt':
-    case 'rank_restore':
       return genVectorTask(rng, hard);
 
     case 'eigen_strike':
     case 'char_poly_check':
-      return genEigenTask(rng, hard);
+    case 'eigen_clone':
+      return genEigenTask(rng, hard || cardDefId === 'eigen_clone');
 
     case 'differentiate':
     case 'chain_rule':
-      return genDerivativeTask(rng, hard);
+    case 'taylor_dragon':
+      return genDerivativeTask(rng, hard || cardDefId === 'taylor_dragon');
 
     case 'extrema_hunter':
     case 'domain_shift':
       return genExtremaTask(rng, hard);
 
     case 'limit_surge':
-    case 'monotonic_bound':
-      return genLimitTask(rng, hard);
+    case 'lhopital_bolt':
+      return genLimitTask(rng, hard || cardDefId === 'lhopital_bolt');
 
     case 'geometric_series':
     case 'partial_sum':
     case 'ratio_root_test':
-      return genSeriesTask(rng);
+    case 'euler_phoenix':
+      return genSeriesTask(rng, hard || cardDefId === 'euler_phoenix');
 
     case 'epsilon_delta_ward':
     case 'ivt_strike':

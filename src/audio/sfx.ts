@@ -324,6 +324,74 @@ class SoundEngine {
     osc.stop(now + 0.16);
   }
 
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+
+  public playTowerCrash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const boom = ctx.createOscillator();
+    const g = ctx.createGain();
+    boom.type = 'sawtooth';
+    boom.frequency.setValueAtTime(140, now);
+    boom.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    boom.connect(g);
+    g.connect(ctx.destination);
+    boom.start(now);
+    boom.stop(now + 0.5);
+
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + 0.08 + i * 0.06;
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.09, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  }
+
+  public startMusic(): void {
+    if (typeof window === 'undefined' || this.musicTimer !== null) return;
+    // Gentle upbeat sunlit fantasy harp/lute arpeggio loop (0 KB external files!)
+    const melody = [
+      261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 349.23,
+      440.0, 587.33, 440.0, 349.23, 246.94, 293.66, 392.0, 493.88,
+    ];
+    this.musicTimer = window.setInterval(() => {
+      if (!this.enabled) return;
+      const ctx = this.ensureContext();
+      if (!ctx || ctx.state !== 'running') return;
+      const freq = melody[this.musicStep % melody.length];
+      this.musicStep += 1;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.018, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.36);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    }, 340);
+  }
+
+  public stopMusic(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
   public playVictory(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

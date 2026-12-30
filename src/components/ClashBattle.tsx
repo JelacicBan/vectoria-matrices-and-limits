@@ -4,46 +4,72 @@ import {
   ArrowLeft,
   CheckCircle2,
   Coins,
+  Copy,
   Crown,
   Droplets,
   Flame,
-  Heart,
+  Gift,
   RotateCcw,
   Shield,
   Sparkles,
-  Swords,
+  Trophy,
   Volume2,
   VolumeX,
   XCircle,
   Zap,
 } from 'lucide-react';
+import { triggerHaptic } from '../audio/haptics';
 import { sfx } from '../audio/sfx';
-import { BOSSES, BOSS_ORDER } from '../data/bosses';
-import { HERO_CLASSES } from '../data/rpg';
 import {
+  ARENAS,
   CLASH_CARDS,
   getCardEffectiveStats,
   getCardLevel,
+  type ChestTier,
   type PlayerProfile,
 } from '../game/clashDeck';
-import { generateTaskForCard, type MathTask, type MathTaskOption, type TaskTopic } from '../math/taskGenerator';
+import {
+  createLaneSimState,
+  deployPlayerCard,
+  deployUltimateStrike,
+  pickSmartLane,
+  stepLaneBattle,
+  type LaneEvent,
+  type LaneSide,
+  type LaneSimState,
+  type TowerState,
+} from '../game/laneEngine';
+import {
+  createSeededRng,
+  generateTaskForCard,
+  type MathTask,
+  type MathTaskOption,
+  type TaskTopic,
+} from '../math/taskGenerator';
 import { KaTeXMath } from './KaTeXMath';
 
 export interface BattleResultPayload {
   won: boolean;
   arenaIndex: number;
   crowns: number;
+  trophiesDelta: number;
   goldEarned: number;
   xpEarned: number;
   solvedCount: number;
   totalCount: number;
+  fastCritCount: number;
   maxStreak: number;
-  topicDeltas: Partial<Record<TaskTopic, { solved: number; total: number }>>;
+  chestReward?: ChestTier;
+  eloDelta: number;
+  topicOutcomes: { topic: TaskTopic; solved: boolean }[];
+  seedCode?: string;
 }
 
 interface ClashBattleProps {
   profile: PlayerProfile;
   arenaIndex: number;
+  seedCode?: string | null;
+  revengeTopic?: TaskTopic | null;
   audioOn: boolean;
   onToggleAudio: () => void;
   onFinish: (result: BattleResultPayload) => void;
@@ -54,6 +80,7 @@ interface ClashBattleProps {
 interface ActiveQuiz {
   slotIndex: number;
   cardId: string;
+  lane: LaneSide;
   task: MathTask;
   startedAt: number;
   answeredOptionId: string | null;
@@ -61,30 +88,20 @@ interface ActiveQuiz {
   resultLabel: string;
 }
 
-interface FloatingNum {
+interface FloatingBanner {
   id: number;
-  target: 'boss' | 'hero';
+  xPct: number;
+  yPct: number;
   text: string;
-  sub?: string;
   tone: 'gold' | 'cyan' | 'emerald' | 'crimson';
   big?: boolean;
 }
 
-interface VerticalProj {
-  kind: 'hero_bolt' | 'hero_crit' | 'hero_shield' | 'hero_ult' | 'boss_blast';
+interface BeamEffect {
+  lane: LaneSide;
+  kind: 'laser' | 'bolt' | 'ult';
   t: number;
   duration: number;
-}
-
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  color: string;
 }
 
 const HERO_ART: Record<PlayerProfile['selectedHero'], string> = {
@@ -93,57 +110,63 @@ const HERO_ART: Record<PlayerProfile['selectedHero'], string> = {
   mixed_exam: './art/hero_scholar.webp',
 };
 
-const BOSS_ART: Record<string, string> = {
-  golem: './art/boss_determinant.webp',
-  determinant: './art/boss_determinant.webp',
-  series: './art/boss_series.webp',
-  warden: './art/boss_warden.webp',
-};
-
-function shuffleArray<T>(items: readonly T[]): T[] {
+function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
 }
 
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+}
+
 export const ClashBattle: React.FC<ClashBattleProps> = ({
   profile,
   arenaIndex,
+  seedCode,
+  revengeTopic,
   audioOn,
   onToggleAudio,
   onFinish,
   onExit,
   onNextArena,
 }) => {
-  const bossId = BOSS_ORDER[arenaIndex] ?? BOSS_ORDER[0];
-  const boss = BOSSES[bossId] ?? BOSSES.nullspace_golem;
-  const hero = HERO_CLASSES[profile.selectedHero];
+  const arena = ARENAS[arenaIndex] ?? ARENAS[0];
+  const isRevenge = Boolean(revengeTopic);
 
-  const heroMaxHp = hero.baseHp + (profile.level - 1) * 8;
-  const bossMaxHp = Math.round(boss.baseHp * 1.15);
+  // Deterministic RNG if playing a Freunde-Seed-Challenge!
+  const taskRngRef = useRef<() => number>(
+    seedCode ? createSeededRng(seedCode.trim().toUpperCase()) : Math.random,
+  );
 
-  // Core battle state
-  const [heroHp, setHeroHp] = useState(heroMaxHp);
-  const [heroShield, setHeroShield] = useState(8);
-  const [bossHp, setBossHp] = useState(bossMaxHp);
-  const [bossShield, setBossShield] = useState(0);
-  const [elixir, setElixir] = useState(5.5); // 0..10 live Clash Royale Elixir!
-  const [ultCharge, setUltCharge] = useState(20); // 0..100
+  const [sim, setSim] = useState<LaneSimState>(() => createLaneSimState(arenaIndex, profile.level));
+  const [selectedLane, setSelectedLane] = useState<LaneSide>('left');
+  const [manualLanePinned, setManualLanePinned] = useState(false);
+
+  const [elixir, setElixir] = useState(5.5);
+  const [ultCharge, setUltCharge] = useState(25);
   const [streak, setStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
   const [solvedCount, setSolvedCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
-  const [bossCharge, setBossCharge] = useState(0); // 0..100 -> Boss attacks at 100!
-  const [intentIdx, setIntentIdx] = useState(0);
-  const [battleOver, setBattleOver] = useState<'victory' | 'defeat' | null>(null);
-  const [finalResult, setFinalResult] = useState<BattleResultPayload | null>(null);
+  const [fastCritCount, setFastCritCount] = useState(0);
+  const [bonusProGold, setBonusProGold] = useState(0);
+  const [doubleBanner, setDoubleBanner] = useState(false);
+  const [copiedSeed, setCopiedSeed] = useState(false);
 
-  // Clash Royale 4-card active hand + 4-card cycle queue (Next = queue[0]), guaranteed 8 unique cards!
+  const [finalResult, setFinalResult] = useState<BattleResultPayload | null>(null);
+  const finishedRef = useRef(false);
+  const topicOutcomesRef = useRef<{ topic: TaskTopic; solved: boolean }[]>([]);
+
+  // Clash Royale 4-card active hand + 4-card cycle queue (guaranteed 8 unique cards)
   const [deckCycle, setDeckCycle] = useState<{ slots: string[]; queue: string[] }>(() => {
-    const shuffled = shuffleArray(profile.activeDeck);
+    const shuffled = shuffleWithRng(profile.activeDeck, taskRngRef.current);
     return {
       slots: shuffled.slice(0, 4),
       queue: shuffled.slice(4, 8),
@@ -151,176 +174,188 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
   });
   const { slots, queue } = deckCycle;
 
-  // Active Math Quiz overlay when player taps a card
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuiz | null>(null);
   const [quizElapsed, setQuizElapsed] = useState(0);
-
-  // Speech bubbles & visual juice
-  const [bossSpeech, setBossSpeech] = useState<string | null>('Löse Aufgaben, wenn du mich besiegen willst!');
-  const [heroSpeech, setHeroSpeech] = useState<string | null>(null);
-  const [bossHitShake, setBossHitShake] = useState(0);
-  const [heroHitShake, setHeroHitShake] = useState(0);
-  const [floats, setFloats] = useState<FloatingNum[]>([]);
+  const [floats, setFloats] = useState<FloatingBanner[]>([]);
   const floatIdRef = useRef(1);
-  const topicDeltasRef = useRef<Partial<Record<TaskTopic, { solved: number; total: number }>>>({});
-  const finishedRef = useRef(false);
 
-  // Delayed HP hit trail bars
-  const bossHpPct = Math.max(0, Math.min(100, (bossHp / Math.max(1, bossMaxHp)) * 100));
-  const heroHpPct = Math.max(0, Math.min(100, (heroHp / Math.max(1, heroMaxHp)) * 100));
-  const [bossTrailPct, setBossTrailPct] = useState(100);
-  const [heroTrailPct, setHeroTrailPct] = useState(100);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setBossTrailPct(bossHpPct), 320);
-    return () => window.clearTimeout(t);
-  }, [bossHpPct]);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setHeroTrailPct(heroHpPct), 320);
-    return () => window.clearTimeout(t);
-  }, [heroHpPct]);
-
-  // Canvas vertical projectile VFX
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const projsRef = useRef<VerticalProj[]>([]);
-  const particlesRef = useRef<Particle[]>([]);
-
-  const fireVerticalProj = useCallback((kind: VerticalProj['kind']) => {
-    projsRef.current.push({
-      kind,
-      t: 0,
-      duration: kind === 'hero_ult' ? 540 : 360,
-    });
-  }, []);
+  const beamsRef = useRef<BeamEffect[]>([]);
 
   const pushFloat = useCallback(
-    (target: 'boss' | 'hero', text: string, tone: FloatingNum['tone'], sub?: string, big?: boolean) => {
+    (xPct: number, yPct: number, text: string, tone: FloatingBanner['tone'], big?: boolean) => {
       const id = floatIdRef.current++;
-      setFloats((prev) => [...prev, { id, target, text, tone, sub, big }]);
+      setFloats((prev) => [...prev.slice(-6), { id, xPct, yPct, text, tone, big }]);
       window.setTimeout(() => {
         setFloats((prev) => prev.filter((f) => f.id !== id));
-      }, big ? 1150 : 880);
+      }, big ? 1150 : 820);
     },
     [],
   );
 
-  // Live Clash Royale Elixir & Boss Attack Charge Loop (PAUSES cleanly while solving a Math Quiz!)
+  const handleSimEvents = useCallback(
+    (events: LaneEvent[]) => {
+      for (const ev of events) {
+        const laneX = ev.lane === 'right' ? 76 : ev.lane === 'left' ? 24 : 50;
+        if (ev.kind === 'double_elixir') {
+          sfx.playLevelUp();
+          triggerHaptic('crit');
+          setDoubleBanner(true);
+          window.setTimeout(() => setDoubleBanner(false), 2400);
+        } else if (ev.kind === 'tower_destroyed') {
+          sfx.playTowerCrash();
+          triggerHaptic('tower');
+          const yPct = ev.side === 'enemy' ? (ev.tower === 'king' ? 12 : 25) : ev.tower === 'king' ? 88 : 75;
+          pushFloat(
+            ev.tower === 'king' ? 50 : laneX,
+            yPct,
+            ev.side === 'enemy' ? '👑 TURM ZERSTÖRT!' : '💥 TURM GEFALLEN!',
+            ev.side === 'enemy' ? 'gold' : 'crimson',
+            true,
+          );
+        } else if (ev.kind === 'phoenix_revive') {
+          sfx.playConvergenceChime();
+          pushFloat(laneX, ev.y ?? 50, '🔥 PHÖNIX WIEDERGEBOREN!', 'gold');
+        } else if (ev.kind === 'lane_laser') {
+          beamsRef.current.push({ lane: ev.lane ?? 'left', kind: 'laser', t: 0, duration: 420 });
+          if (ev.amount) {
+            pushFloat(ev.tower === 'king' ? 50 : laneX, ev.tower === 'king' ? 14 : 25, `-${ev.amount}`, 'gold', true);
+          }
+        } else if (ev.kind === 'spell_impact') {
+          if (ev.side === 'enemy') {
+            beamsRef.current.push({ lane: ev.lane ?? 'left', kind: 'bolt', t: 0, duration: 360 });
+            if (ev.amount) {
+              pushFloat(
+                ev.tower === 'king' ? 50 : laneX,
+                ev.tower === 'king' ? 14 : 26,
+                `-${ev.amount}`,
+                ev.label?.includes('CRIT') ? 'gold' : 'cyan',
+                Boolean(ev.label?.includes('CRIT')),
+              );
+            }
+          } else if (ev.label) {
+            pushFloat(laneX, 74, ev.label, 'emerald');
+          }
+        }
+      }
+    },
+    [pushFloat],
+  );
+
+  // Android Hardware Back Button support (exits Battle cleanly to Home Hub)
+  useEffect(() => {
+    window.onVectoriaBack = () => {
+      if (activeQuiz && !activeQuiz.answeredOptionId) {
+        setActiveQuiz(null);
+        return true;
+      }
+      onExit();
+      return true;
+    };
+    return () => {
+      window.onVectoriaBack = undefined;
+    };
+  }, [activeQuiz, onExit]);
+
+  // Main 2-Lane Simulation + Live Elixir Loop (Pauses cleanly during Math Quiz!)
   const activeQuizRef = useRef<ActiveQuiz | null>(null);
   activeQuizRef.current = activeQuiz;
-  const battleOverRef = useRef<'victory' | 'defeat' | null>(null);
-  battleOverRef.current = battleOver;
-
-  const bossAttackSpeed = 12 + arenaIndex * 2.2; // ~8s at Arena 1, faster at higher arenas
-
-  const triggerBossAttack = useCallback(() => {
-    const intent = boss.intents[intentIdx % boss.intents.length];
-    const dmg = Math.max(8, intent.damage + arenaIndex * 2);
-    fireVerticalProj('boss_blast');
-    sfx.playCritImpact();
-    setHeroHitShake((n) => n + 1);
-    setBossSpeech(`${intent.name}! Nimm ${dmg} Schaden!`);
-
-    setHeroShield((prevShield) => {
-      const absorbed = Math.min(prevShield, dmg);
-      const remaining = dmg - absorbed;
-      if (remaining > 0) {
-        setHeroHp((hp) => Math.max(0, hp - remaining));
-        pushFloat('hero', `-${remaining}`, 'crimson', absorbed > 0 ? `${absorbed} geblockt` : intent.name);
-      } else {
-        pushFloat('hero', 'GEBLOCKT!', 'emerald', `Schild fing ${absorbed} ab!`);
-        setHeroSpeech('Alles am Schild abgeprallt!');
-      }
-      return Math.max(0, prevShield - absorbed);
-    });
-
-    if (intent.shieldGain && intent.shieldGain > 0) {
-      setBossShield((s) => s + intent.shieldGain!);
-    }
-    setIntentIdx((i) => i + 1);
-  }, [boss.intents, intentIdx, arenaIndex, fireVerticalProj, pushFloat]);
-
-  const triggerBossAttackRef = useRef(triggerBossAttack);
-  triggerBossAttackRef.current = triggerBossAttack;
+  const winnerRef = useRef<LaneSimState['winner']>(null);
+  winnerRef.current = sim.winner;
 
   useEffect(() => {
     let last = performance.now();
-    const interval = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       const now = performance.now();
-      const dtSec = Math.min(0.15, (now - last) / 1000);
+      const dtSec = Math.min(0.12, (now - last) / 1000);
       last = now;
 
-      if (battleOverRef.current) return;
+      if (winnerRef.current) return;
 
       if (activeQuizRef.current) {
         if (!activeQuizRef.current.answeredOptionId) {
           setQuizElapsed((now - activeQuizRef.current.startedAt) / 1000);
         }
-        return; // Pause Elixir & Boss attack timer while thinking on the math task!
+        return; // Pause Arena & Elixir while thinking!
       }
 
-      // Smooth Clash Royale Elixir regeneration (+0.52 / sec => ~1 Elixir every 1.9s)
-      setElixir((e) => Math.min(10, e + dtSec * 0.52));
-
-      // Boss attack charge bar
-      setBossCharge((c) => {
-        const next = c + dtSec * bossAttackSpeed;
-        if (next >= 100) {
-          window.setTimeout(() => triggerBossAttackRef.current(), 0);
-          return 0;
+      setSim((prev) => {
+        const { state: next, events } = stepLaneBattle(prev, dtSec);
+        if (events.length > 0) {
+          window.setTimeout(() => handleSimEvents(events), 0);
         }
+        // Elixir regens 2× faster in final 30 seconds!
+        const elixirRate = next.doubleElixir ? 1.05 : 0.56;
+        setElixir((e) => Math.min(10, e + dtSec * elixirRate));
         return next;
       });
-    }, 60);
+    }, 65);
 
-    return () => window.clearInterval(interval);
-  }, [bossAttackSpeed]);
+    return () => window.clearInterval(timer);
+  }, [handleSimEvents]);
 
-  // Check Victory / Defeat
+  // Handle Battle End -> Calculate Crowns, Trophies, Chest & Elo!
   useEffect(() => {
-    if (finishedRef.current) return;
-    if (bossHp <= 0) {
-      finishedRef.current = true;
-      setActiveQuiz(null);
-      setBattleOver('victory');
-      sfx.playVictory();
-      const accuracy = totalCount > 0 ? solvedCount / totalCount : 1;
-      const crowns = heroHp >= heroMaxHp * 0.65 && accuracy >= 0.75 ? 3 : heroHp >= heroMaxHp * 0.3 ? 2 : 1;
-      const payload: BattleResultPayload = {
-        won: true,
-        arenaIndex,
-        crowns,
-        goldEarned: 45 + arenaIndex * 20 + crowns * 15,
-        xpEarned: 60 + arenaIndex * 25,
-        solvedCount,
-        totalCount,
-        maxStreak,
-        topicDeltas: topicDeltasRef.current,
-      };
-      setFinalResult(payload);
-      onFinish(payload);
-    } else if (heroHp <= 0) {
-      finishedRef.current = true;
-      setActiveQuiz(null);
-      setBattleOver('defeat');
-      sfx.playSingularBuzz();
-      const payload: BattleResultPayload = {
-        won: false,
-        arenaIndex,
-        crowns: 0,
-        goldEarned: 15 + solvedCount * 3,
-        xpEarned: 20,
-        solvedCount,
-        totalCount,
-        maxStreak,
-        topicDeltas: topicDeltasRef.current,
-      };
-      setFinalResult(payload);
-      onFinish(payload);
-    }
-  }, [bossHp, heroHp, heroMaxHp, arenaIndex, solvedCount, totalCount, maxStreak, onFinish]);
+    if (!sim.winner || finishedRef.current) return;
+    finishedRef.current = true;
+    setActiveQuiz(null);
 
-  // Vertical Canvas Spell VFX Loop
+    const won = sim.winner === 'player';
+    if (won) {
+      sfx.playVictory();
+      triggerHaptic('tower');
+    } else {
+      sfx.playSingularBuzz();
+      triggerHaptic('error');
+    }
+
+    const crowns = won ? Math.max(1, sim.playerCrowns) : sim.playerCrowns;
+    const baseGold = won ? arena.rewardGold + crowns * 15 : 18 + solvedCount * 3;
+    const goldEarned = Math.round((baseGold + bonusProGold) * (isRevenge ? 2 : 1));
+    const trophiesDelta = won ? 26 + crowns * 4 : -Math.min(12, Math.floor(profile.trophies * 0.1));
+    const chestReward: ChestTier | undefined = won
+      ? crowns === 3
+        ? 'gold'
+        : 'silver'
+      : undefined;
+    const acc = totalCount > 0 ? solvedCount / totalCount : 0.5;
+    const eloDelta = won ? (acc >= 0.75 ? 35 : 18) : -15;
+
+    const payload: BattleResultPayload = {
+      won,
+      arenaIndex,
+      crowns,
+      trophiesDelta,
+      goldEarned,
+      xpEarned: won ? 65 + arenaIndex * 20 : 25,
+      solvedCount,
+      totalCount,
+      fastCritCount,
+      maxStreak,
+      chestReward,
+      eloDelta,
+      topicOutcomes: topicOutcomesRef.current,
+      seedCode: seedCode ?? undefined,
+    };
+    setFinalResult(payload);
+    onFinish(payload);
+  }, [
+    sim.winner,
+    sim.playerCrowns,
+    arena.rewardGold,
+    arenaIndex,
+    bonusProGold,
+    isRevenge,
+    solvedCount,
+    totalCount,
+    fastCritCount,
+    maxStreak,
+    profile.trophies,
+    seedCode,
+    onFinish,
+  ]);
+
+  // Canvas Beam & Laser VFX Renderer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -330,27 +365,9 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
     let rafId = 0;
     let last = performance.now();
 
-    const burst = (x: number, y: number, color: string, count: number) => {
-      for (let i = 0; i < count; i += 1) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 1.6 + Math.random() * 5.2;
-        particlesRef.current.push({
-          x,
-          y,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          life: 0,
-          maxLife: 280 + Math.random() * 320,
-          size: 2.2 + Math.random() * 3.4,
-          color,
-        });
-      }
-    };
-
-    const render = (now: number) => {
+    const draw = (now: number) => {
       const dt = Math.min(48, now - last);
       last = now;
-
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -364,120 +381,73 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
         const h = rect.height;
         ctx.clearRect(0, 0, w, h);
 
-        const cx = w * 0.5;
-        const heroY = h * 0.78;
-        const bossY = h * 0.23;
+        const nextBeams: BeamEffect[] = [];
+        for (const b of beamsRef.current) {
+          b.t += dt / b.duration;
+          const t = Math.min(1, b.t);
+          const x = b.lane === 'left' ? w * 0.24 : w * 0.76;
+          const alpha = 1 - t * 0.85;
 
-        const nextProjs: VerticalProj[] = [];
-        for (const p of projsRef.current) {
-          const prevT = p.t;
-          p.t += dt / p.duration;
-          const t = Math.min(1, p.t);
-
-          if (p.kind === 'hero_bolt' || p.kind === 'hero_crit' || p.kind === 'hero_ult') {
-            const isBig = p.kind === 'hero_crit' || p.kind === 'hero_ult';
-            const py = heroY + (bossY - heroY) * Math.min(1, t * 1.35);
-            ctx.save();
-            ctx.strokeStyle =
-              p.kind === 'hero_ult'
-                ? `rgba(250, 204, 21, ${1 - t * 0.7})`
-                : p.kind === 'hero_crit'
-                  ? `rgba(251, 191, 36, ${1 - t * 0.75})`
-                  : `rgba(56, 189, 248, ${1 - t * 0.8})`;
-            ctx.shadowColor = isBig ? '#f59e0b' : '#2563eb';
-            ctx.shadowBlur = isBig ? 28 : 16;
-            ctx.lineWidth = p.kind === 'hero_ult' ? 22 : isBig ? 14 : 8;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx, heroY);
-            ctx.lineTo(cx, py);
-            ctx.stroke();
-
-            ctx.strokeStyle = `rgba(255,255,255,${1 - t * 0.6})`;
-            ctx.lineWidth = isBig ? 6 : 3;
-            ctx.beginPath();
-            ctx.moveTo(cx, heroY);
-            ctx.lineTo(cx, py);
-            ctx.stroke();
-            ctx.restore();
-
-            if (prevT < 0.65 && t >= 0.65) {
-              burst(cx, bossY, isBig ? '#fde047' : '#38bdf8', p.kind === 'hero_ult' ? 36 : isBig ? 24 : 16);
-            }
-          } else if (p.kind === 'hero_shield') {
-            ctx.save();
-            ctx.strokeStyle = `rgba(74, 222, 128, ${1 - t})`;
-            ctx.shadowColor = '#22c55e';
-            ctx.shadowBlur = 20;
-            ctx.lineWidth = 5;
-            ctx.beginPath();
-            ctx.arc(cx, heroY, 24 + t * 56, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-            if (prevT < 0.15 && t >= 0.15) burst(cx, heroY, '#4ade80', 18);
-          } else if (p.kind === 'boss_blast') {
-            const py = bossY + (heroY - bossY) * Math.min(1, t * 1.35);
-            ctx.save();
-            ctx.strokeStyle = `rgba(239, 68, 68, ${1 - t * 0.7})`;
-            ctx.shadowColor = '#dc2626';
-            ctx.shadowBlur = 22;
-            ctx.lineWidth = 11;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx, bossY);
-            ctx.lineTo(cx, py);
-            ctx.stroke();
-            ctx.restore();
-            if (prevT < 0.65 && t >= 0.65) burst(cx, heroY, '#f87171', 20);
-          }
-
-          if (p.t < 1) nextProjs.push(p);
-        }
-        projsRef.current = nextProjs;
-
-        const nextParts: Particle[] = [];
-        for (const pt of particlesRef.current) {
-          pt.life += dt;
-          if (pt.life >= pt.maxLife) continue;
-          pt.x += pt.vx;
-          pt.y += pt.vy;
           ctx.save();
-          ctx.globalAlpha = 1 - pt.life / pt.maxLife;
-          ctx.fillStyle = pt.color;
+          ctx.strokeStyle =
+            b.kind === 'laser'
+              ? `rgba(250, 204, 21, ${alpha})`
+              : `rgba(56, 189, 248, ${alpha})`;
+          ctx.shadowColor = b.kind === 'laser' ? '#f59e0b' : '#2563eb';
+          ctx.shadowBlur = b.kind === 'laser' ? 28 : 18;
+          ctx.lineWidth = (b.kind === 'laser' ? 18 : 11) * alpha;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-          nextParts.push(pt);
-        }
-        particlesRef.current = nextParts;
+          ctx.moveTo(x, h * 0.76);
+          ctx.lineTo(x, h * 0.24);
+          ctx.stroke();
 
+          ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+          ctx.lineWidth = 4 * alpha;
+          ctx.beginPath();
+          ctx.moveTo(x, h * 0.76);
+          ctx.lineTo(x, h * 0.24);
+          ctx.stroke();
+          ctx.restore();
+
+          if (b.t < 1) nextBeams.push(b);
+        }
+        beamsRef.current = nextBeams;
         ctx.restore();
       }
-      rafId = requestAnimationFrame(render);
+      rafId = requestAnimationFrame(draw);
     };
 
-    rafId = requestAnimationFrame(render);
+    rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Tap a card from the 4-slot Clash Royale tray -> Opens its live Math Challenge!
+  // Tap a card from the 4-card Clash Royale tray -> Opens its Math Task!
   const handleSelectCard = (slotIndex: number) => {
-    if (activeQuiz || battleOver) return;
+    if (activeQuiz || sim.winner) return;
     const cardId = slots[slotIndex];
     const card = CLASH_CARDS[cardId];
     if (!card) return;
     if (elixir < card.elixir) {
       sfx.playSingularBuzz();
+      triggerHaptic('error');
       return;
     }
 
     sfx.playCardSnap();
-    const task = generateTaskForCard(cardId, arenaIndex >= 2);
+    triggerHaptic('tap');
+
+    // Adaptive Klausur-Profi difficulty when Elo >= 1060, streak >= 3, or Arena >= 3!
+    const hardMode = arenaIndex >= 2 || profile.elo >= 1060 || streak >= 3;
+    const laneToUse = manualLanePinned ? selectedLane : pickSmartLane(sim);
+    setSelectedLane(laneToUse);
+
+    const task = generateTaskForCard(cardId, hardMode, taskRngRef.current, revengeTopic);
     setQuizElapsed(0);
     setActiveQuiz({
       slotIndex,
       cardId,
+      lane: laneToUse,
       task,
       startedAt: performance.now(),
       answeredOptionId: null,
@@ -486,13 +456,11 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
     });
   };
 
-  // Answer the active Math Challenge -> Fires the spell with real rewards!
+  // Answer the active Math Task -> Deploys Unit/Spell onto the chosen bridge!
   const handleAnswerOption = (option: MathTaskOption) => {
     if (!activeQuiz || activeQuiz.answeredOptionId) return;
-
     const card = CLASH_CARDS[activeQuiz.cardId];
     const level = getCardLevel(profile, activeQuiz.cardId);
-    const { damage: baseDmg, shield: baseShd } = getCardEffectiveStats(activeQuiz.cardId, level);
 
     const elapsedSec = (performance.now() - activeQuiz.startedAt) / 1000;
     const isFast = elapsedSec <= activeQuiz.task.bonusSeconds;
@@ -503,30 +471,31 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
 
     if (option.isCorrect && isFast) {
       outcome = 'super_crit';
-      mult = 1.5;
-      resultLabel = '💥 SUPER-CRIT! ×1.5 Power & +1 Elixier!';
+      mult = 1.45;
+      resultLabel = '💥 SUPER-CRIT! ×1.45 Power & +1 Elixier!';
       sfx.playCritImpact();
       sfx.playComboPop(streak + 2);
+      triggerHaptic('crit');
+      setFastCritCount((n) => n + 1);
     } else if (option.isCorrect) {
       outcome = 'correct';
       mult = 1;
-      resultLabel = '✅ RICHTIG! Volle Zauber-Power!';
+      resultLabel = '✅ RICHTIG! Volle Power auf die Brücke!';
       sfx.playConvergenceChime();
+      triggerHaptic('tap');
     } else {
       outcome = 'wrong';
-      mult = 0.45;
-      resultLabel = '💨 Knapper Streifschuss (45%) — merk dir den Trick!';
+      mult = 0.5;
+      resultLabel = '💨 Geschwächter Einsatz (50%) — merk dir den Satz!';
       sfx.playSingularBuzz();
+      triggerHaptic('error');
     }
 
-    // Track per-topic mastery stats
-    const topic = activeQuiz.task.topic;
-    const cur = topicDeltasRef.current[topic] ?? { solved: 0, total: 0 };
-    topicDeltasRef.current[topic] = {
-      solved: cur.solved + (option.isCorrect ? 1 : 0),
-      total: cur.total + 1,
-    };
+    if (option.isCorrect && activeQuiz.task.isKlausurPro) {
+      setBonusProGold((g) => g + 12);
+    }
 
+    topicOutcomesRef.current.push({ topic: activeQuiz.task.topic, solved: option.isCorrect });
     setTotalCount((n) => n + 1);
     if (option.isCorrect) {
       setSolvedCount((n) => n + 1);
@@ -539,315 +508,334 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
       setStreak(0);
     }
 
-    // Deduct Elixir (refund +1 on Super-Crit!)
+    // Deduct Elixir (+1 refund on fast Super-Crit!)
     const cost = card?.elixir ?? 3;
     setElixir((e) => Math.min(10, Math.max(0, e - cost + (outcome === 'super_crit' ? 1 : 0))));
-
-    // Charge Ultimate
     if (option.isCorrect) {
       setUltCharge((u) => Math.min(100, u + (outcome === 'super_crit' ? 30 : 20)));
     }
 
-    // Cycle the card Clash-Royale-style (slot gets queue[0], played card goes to back of queue!)
+    // Cycle card atomically
     const playedSlot = activeQuiz.slotIndex;
     const playedCardId = activeQuiz.cardId;
+    const deployLane = activeQuiz.lane;
     setDeckCycle((prev) => {
       const nextCard = prev.queue[0] ?? playedCardId;
       const nextSlots = [...prev.slots];
       nextSlots[playedSlot] = nextCard;
-      const nextQueue = [...prev.queue.slice(1), playedCardId];
-      return { slots: nextSlots, queue: nextQueue };
+      return { slots: nextSlots, queue: [...prev.queue.slice(1), playedCardId] };
     });
 
-    // Show immediate explanation feedback, then launch the spell!
     setActiveQuiz((prev) =>
       prev
-        ? {
-            ...prev,
-            answeredOptionId: option.id,
-            outcome,
-            resultLabel,
-          }
+        ? { ...prev, answeredOptionId: option.id, outcome, resultLabel }
         : null,
     );
 
-    const finalDmg = Math.round(baseDmg * mult + (option.isCorrect ? Math.min(8, streak * 2) : 0));
-    const finalShd = Math.round(baseShd * mult);
-
-    const delayMs = outcome === 'wrong' ? 1450 : 760;
+    const delayMs = outcome === 'wrong' ? 1350 : 620;
     window.setTimeout(() => {
       setActiveQuiz(null);
-      if (finalDmg > 0) {
-        fireVerticalProj(outcome === 'super_crit' ? 'hero_crit' : 'hero_bolt');
-        setBossHitShake((n) => n + 1);
-        setBossShield((prevBossShd) => {
-          const absorbed = Math.min(prevBossShd, finalDmg);
-          const hpDmg = finalDmg - absorbed;
-          if (hpDmg > 0) {
-            setBossHp((hp) => Math.max(0, hp - hpDmg));
-          }
-          pushFloat(
-            'boss',
-            `-${finalDmg}`,
-            outcome === 'super_crit' ? 'gold' : outcome === 'wrong' ? 'cyan' : 'cyan',
-            outcome === 'super_crit' ? 'SUPER-CRIT!' : card?.name,
-            outcome === 'super_crit',
-          );
-          return Math.max(0, prevBossShd - absorbed);
-        });
-        if (outcome === 'super_crit') {
-          setHeroSpeech('SUPER-CRIT! Perfekt gelöst!');
-          setBossSpeech('AUTSCH! Genau getroffen!');
-        } else if (outcome === 'wrong') {
-          setBossSpeech('Haha, daneben! Beim nächsten Mal!');
-        } else {
-          setHeroSpeech('Treffer sitzt!');
-        }
-      }
-
-      if (finalShd > 0) {
-        fireVerticalProj('hero_shield');
-        sfx.playShieldUp();
-        setHeroShield((s) => s + finalShd);
-        pushFloat('hero', `+${finalShd} 🛡️`, 'emerald', outcome === 'super_crit' ? 'MEGA-SCHILD!' : card?.name);
-        if (finalDmg === 0) {
-          setHeroSpeech('Mein Turm ist sicher!');
-        }
-      }
+      setSim((prev) => {
+        const { state: next, events } = deployPlayerCard(
+          prev,
+          playedCardId,
+          level,
+          deployLane,
+          mult,
+          outcome === 'super_crit',
+        );
+        if (events.length > 0) handleSimEvents(events);
+        return next;
+      });
     }, delayMs);
   };
 
-  // Fire Ultimate Crown Ability (0 Elixir!)
   const handleFireUlt = () => {
-    if (ultCharge < 100 || activeQuiz || battleOver) return;
+    if (ultCharge < 100 || activeQuiz || sim.winner) return;
     setUltCharge(0);
     sfx.playOverdriveUlt();
-    fireVerticalProj('hero_ult');
-    setBossHitShake((n) => n + 1);
-    const ultDmg = 42 + (profile.level - 1) * 5;
-    setBossHp((hp) => Math.max(0, hp - ultDmg));
-    setHeroShield((s) => s + 16);
-    pushFloat('boss', `-${ultDmg}`, 'gold', hero.ultimateName, true);
-    pushFloat('hero', '+16 🛡️', 'emerald', 'ULTIMATE!');
-    setHeroSpeech(`${hero.ultimateName}!!`);
-    setBossSpeech('NEIN!! Was für eine Macht!!');
+    triggerHaptic('tower');
+    setSim((prev) => {
+      const { state: next, events } = deployUltimateStrike(prev, profile.level);
+      if (events.length > 0) handleSimEvents(events);
+      return next;
+    });
   };
 
-  const currentIntent = boss.intents[intentIdx % boss.intents.length];
+  const handleCopySeedResult = () => {
+    if (!finalResult || !seedCode) return;
+    const acc = finalResult.totalCount > 0 ? Math.round((finalResult.solvedCount / finalResult.totalCount) * 100) : 100;
+    const text = `⚔️ VECTORIA Seed-Duell [${seedCode}]: ${finalResult.won ? 'SIEG' : 'KAMPF'} · ${finalResult.crowns}👑 · ${finalResult.solvedCount}/${finalResult.totalCount} (${acc}%) · Schlag mich!`;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedSeed(true);
+    window.setTimeout(() => setCopiedSeed(false), 1800);
+  };
+
   const nextCard = CLASH_CARDS[queue[0]];
   const elixirFloor = Math.floor(elixir);
   const bonusPct = activeQuiz
     ? Math.max(0, Math.min(100, (1 - quizElapsed / activeQuiz.task.bonusSeconds) * 100))
     : 100;
 
+  const renderTower = (t: TowerState, side: 'enemy' | 'player') => {
+    const destroyed = t.hp <= 0;
+    const pct = Math.max(0, Math.min(100, (t.hp / Math.max(1, t.maxHp)) * 100));
+    const isKing = t.slot === 'king';
+    return (
+      <div className="flex flex-col items-center">
+        <div
+          className={`relative flex items-center justify-center rounded-xl border-2 shadow-lg transition ${
+            destroyed
+              ? 'h-9 w-9 border-[#57534e] bg-[#292524]/80 opacity-65'
+              : side === 'enemy'
+                ? isKing
+                  ? 'h-12 w-12 border-[#fde047] bg-gradient-to-b from-[#dc2626] to-[#7f1d1d]'
+                  : 'h-10 w-10 border-[#fca5a5] bg-gradient-to-b from-[#ef4444] to-[#991b1b]'
+                : isKing
+                  ? 'h-12 w-12 border-[#fde047] bg-gradient-to-b from-[#2563eb] to-[#1e3a8a]'
+                  : 'h-10 w-10 border-[#93c5fd] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8]'
+          }`}
+        >
+          {destroyed ? (
+            <span className="text-base">💨</span>
+          ) : isKing ? (
+            <img
+              src={side === 'enemy' ? arena.bossArt : HERO_ART[profile.selectedHero]}
+              alt={side}
+              className="h-11 w-11 object-contain drop-shadow"
+            />
+          ) : (
+            <span className="text-lg">{side === 'enemy' ? '🏯' : '🏰'}</span>
+          )}
+          {!destroyed && t.shield > 0 && (
+            <span className="absolute -right-2 -top-2 flex items-center gap-0.5 rounded-full border border-[#86efac] bg-[#15803d] px-1 font-mono text-[8.5px] font-extrabold text-white shadow">
+              <Shield className="h-2.5 w-2.5" />
+              {t.shield}
+            </span>
+          )}
+        </div>
+
+        {!destroyed && (
+          <div className="mt-0.5 w-14 overflow-hidden rounded-full border border-black/70 bg-[#1a1008] shadow">
+            <div
+              className={`h-2 transition-all duration-200 ${
+                side === 'enemy'
+                  ? 'bg-gradient-to-r from-[#dc2626] to-[#f97316]'
+                  : 'bg-gradient-to-r from-[#16a34a] to-[#4ade80]'
+              }`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        )}
+        {!destroyed && (
+          <span className="mt-0.2 font-mono text-[8.5px] font-extrabold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+            {t.hp}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[490px] flex-col overflow-hidden bg-[#2b1a0c] shadow-[0_0_60px_rgba(0,0,0,0.75)]">
-      {/* ── 1. SLIM CLASH ROYALE TOP BAR (42px) ─────────────────── */}
-      <header className="panel-iron flex h-11 shrink-0 items-center justify-between gap-2 px-2.5">
+      {/* ── 1. SLIM CLASH ROYALE TOP HUD (42px) ─────────────────── */}
+      <header className="panel-iron flex h-11 shrink-0 items-center justify-between gap-1.5 px-2">
         <button
           type="button"
           onClick={onExit}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#fde047] bg-[#2563eb] text-white shadow transition hover:brightness-110"
-          title="Zurück zur Arena-Auswahl"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#fde047] bg-[#2563eb] text-white shadow"
+          title="Zurück"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
 
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="rounded-md border border-[#fde047] bg-[#b45309] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
-            ARENA {arenaIndex + 1}
+        {/* Live Crown Score + Match Clock */}
+        <div className="flex items-center gap-1.5">
+          <span className="flex items-center gap-0.5 rounded-lg border border-[#93c5fd] bg-[#1e40af] px-2 py-0.5 font-display text-xs font-extrabold text-white">
+            <Crown className="h-3.5 w-3.5 fill-[#fde047] text-[#fde047]" /> {sim.playerCrowns}
           </span>
-          <span className="truncate font-display text-xs font-bold text-[#fff8dc]">
-            {boss.name}
+
+          <span
+            className={`rounded-lg border-2 px-2 py-0.5 font-mono text-xs font-extrabold ${
+              sim.doubleElixir
+                ? 'animate-pulse border-[#f0abfc] bg-[#9333ea] text-white'
+                : 'border-[#b88940] bg-[#291a0e] text-[#fef08a]'
+            }`}
+          >
+            {sim.doubleElixir ? '⚡2× ' : ''}
+            {formatClock(sim.timeLeft)}
+          </span>
+
+          <span className="flex items-center gap-0.5 rounded-lg border border-[#fca5a5] bg-[#991b1b] px-2 py-0.5 font-display text-xs font-extrabold text-white">
+            {sim.enemyCrowns} <Crown className="h-3.5 w-3.5 text-[#fca5a5]" />
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {streak >= 2 && (
-            <span className="flex items-center gap-0.5 rounded-full border border-[#fef08a] bg-[#ea580c] px-2 py-0.5 font-display text-[10px] font-extrabold text-white">
-              <Flame className="h-3 w-3 fill-[#fef08a]" /> {streak}×
+            <span className="flex items-center gap-0.5 rounded-full border border-[#fef08a] bg-[#ea580c] px-1.5 py-0.5 font-display text-[10px] font-extrabold text-white">
+              <Flame className="h-3 w-3 fill-[#fef08a]" /> {streak}
             </span>
           )}
           <button
             type="button"
             onClick={onToggleAudio}
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#8a6035] bg-[#291a0e] text-[#fde047]"
-            aria-label="Ton umschalten"
+            aria-label="Ton"
           >
             {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-[#8a6d4b]" />}
           </button>
         </div>
       </header>
 
-      {/* ── 2. VERTICAL CLASH ROYALE ARENA (FLEX-1, ZERO SCROLL!) ── */}
-      <main className="relative min-h-0 flex-1 overflow-hidden">
-        {/* Sunlit Royal Courtyard Backdrop */}
+      {/* ── 2. VERTICAL 2-LANE, 3-TOWER CLASH ARENA (ZERO SCROLL!) ── */}
+      <main
+        className="relative min-h-0 flex-1 overflow-hidden select-none"
+        onClick={(e) => {
+          if (activeQuiz || sim.winner) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const relX = (e.clientX - rect.left) / rect.width;
+          const side: LaneSide = relX < 0.5 ? 'left' : 'right';
+          setSelectedLane(side);
+          setManualLanePinned(true);
+          triggerHaptic('tap');
+        }}
+      >
+        {/* Sunlit Royal Arena Backdrop */}
         <img
           src="./art/dungeon_arena.jpg"
-          alt="Clash Arena"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover brightness-[1.02] saturate-[1.06]"
+          alt="Clash Royale Arena"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover brightness-[0.98] saturate-[1.06]"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/35" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#3b0f0f]/30 via-transparent to-[#0f254a]/35" />
 
-        {/* Subtle Central Arena Bridge / Lane Line */}
-        <div className="pointer-events-none absolute inset-y-[18%] left-1/2 w-24 -translate-x-1/2 rounded-full border-x-2 border-[#fde047]/35 bg-gradient-to-b from-[#dc2626]/12 via-[#fef08a]/12 to-[#2563eb]/15" />
+        {/* Central River (y=50%) + 2 Wooden/Stone Clash Royale Bridges */}
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 h-5 -translate-y-1/2 border-y-2 border-[#7dd3fc]/65 bg-gradient-to-r from-[#0284c7]/75 via-[#38bdf8]/80 to-[#0284c7]/75 shadow-inner" />
 
-        {/* TOP: ENEMY BOSS TOWER */}
-        <div className="relative z-10 flex flex-col items-center pt-2">
-          {/* Boss Tower HP Bar & Attack Charge */}
-          <div className="w-[86%] max-w-[330px] rounded-xl border-2 border-[#fde047] bg-[#6e1c1c]/92 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[10.5px]">
-              <span className="flex items-center gap-1 font-display font-bold text-white">
-                <Crown className="h-3.5 w-3.5 text-[#fde047]" /> {boss.name}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {bossShield > 0 && (
-                  <span className="rounded bg-[#2563eb] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-white">
-                    🛡️ {bossShield}
-                  </span>
-                )}
-                <span className="font-mono text-[10px] font-extrabold text-[#fef08a]">
-                  {bossHp}/{bossMaxHp}
+        {/* Left & Right Highlightable Lane Strips + Bridges */}
+        {(['left', 'right'] as LaneSide[]).map((lane) => {
+          const isPicked = selectedLane === lane;
+          return (
+            <div
+              key={lane}
+              className={`pointer-events-none absolute inset-y-[18%] w-[34%] -translate-x-1/2 rounded-2xl border-2 transition ${
+                lane === 'left' ? 'left-[24%]' : 'left-[76%]'
+              } ${
+                isPicked
+                  ? 'border-[#fde047]/70 bg-[#fde047]/10 shadow-[inset_0_0_18px_rgba(253,224,71,0.22)]'
+                  : 'border-white/10 bg-black/5'
+              }`}
+            >
+              {/* Bridge Plank */}
+              <div className="absolute left-1/2 top-1/2 h-8 w-14 -translate-x-1/2 -translate-y-1/2 rounded-md border-2 border-[#78350f] bg-gradient-to-b from-[#d97706] to-[#92400e] shadow-md" />
+              {isPicked && (
+                <span className="absolute left-1/2 top-[60%] -translate-x-1/2 rounded-full bg-[#2a170a]/85 px-2 py-0.2 font-mono text-[8px] font-extrabold text-[#fef08a]">
+                  {lane === 'left' ? '◀ SPUR' : 'SPUR ▶'}
                 </span>
-              </div>
+              )}
             </div>
+          );
+        })}
 
-            <div className="relative mt-1 h-3.5 w-full overflow-hidden rounded-full border border-[#fca5a5]/70 bg-[#360d0d]">
-              <div
-                className="absolute inset-y-0 left-0 bg-[#fff8dc] transition-all duration-300"
-                style={{ width: `${bossTrailPct}%` }}
-              />
-              <div
-                className="relative h-full bg-gradient-to-r from-[#dc2626] via-[#ef4444] to-[#f97316] transition-all duration-200"
-                style={{ width: `${bossHpPct}%` }}
-              />
-            </div>
+        {/* Mode Pill (Seed or Fehler-Rache) */}
+        {(seedCode || isRevenge) && (
+          <div className="pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2">
+            <span className="rounded-full border border-[#fde047] bg-[#7c3aed]/90 px-2.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow">
+              {seedCode ? `🎯 SEED: ${seedCode}` : '🔥 FEHLER-RACHE (2× GOLD!)'}
+            </span>
+          </div>
+        )}
 
-            {/* Boss Live Attack Telegraph Bar */}
-            <div className="mt-1 flex items-center gap-2">
-              <span className="flex shrink-0 items-center gap-0.5 font-mono text-[9px] font-extrabold text-[#fef08a]">
-                <Swords className="h-2.5 w-2.5" /> {currentIntent.name} ({currentIntent.damage + arenaIndex * 2})
-              </span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/45">
+        {/* ── 3 ENEMY TOWERS (TOP) ── */}
+        <div className="pointer-events-none absolute left-1/2 top-[3%] z-10 -translate-x-1/2">
+          {renderTower(sim.enemyTowers.king, 'enemy')}
+        </div>
+        <div className="pointer-events-none absolute left-[24%] top-[19%] z-10 -translate-x-1/2">
+          {renderTower(sim.enemyTowers.left, 'enemy')}
+        </div>
+        <div className="pointer-events-none absolute left-[76%] top-[19%] z-10 -translate-x-1/2">
+          {renderTower(sim.enemyTowers.right, 'enemy')}
+        </div>
+
+        {/* ── 3 PLAYER TOWERS (BOTTOM) ── */}
+        <div className="pointer-events-none absolute bottom-[19%] left-[24%] z-10 -translate-x-1/2">
+          {renderTower(sim.playerTowers.left, 'player')}
+        </div>
+        <div className="pointer-events-none absolute bottom-[19%] left-[76%] z-10 -translate-x-1/2">
+          {renderTower(sim.playerTowers.right, 'player')}
+        </div>
+        <div className="pointer-events-none absolute bottom-[3%] left-1/2 z-10 -translate-x-1/2">
+          {renderTower(sim.playerTowers.king, 'player')}
+        </div>
+
+        {/* ── LIVE MARCHING UNITS ON BOTH LANES! ── */}
+        <div className="pointer-events-none absolute inset-0 z-20">
+          {sim.units.map((u) => {
+            const xPct = u.lane === 'left' ? 24 : 76;
+            const hpPct = Math.max(0, Math.min(100, (u.hp / Math.max(1, u.maxHp)) * 100));
+            return (
+              <div
+                key={u.id}
+                style={{
+                  left: `${xPct}%`,
+                  top: `${u.y}%`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className="absolute flex flex-col items-center transition-[top] duration-75"
+              >
                 <div
-                  className="h-full bg-gradient-to-r from-[#f59e0b] to-[#ef4444] transition-all duration-75"
-                  style={{ width: `${bossCharge}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Boss Sprite on Stone Pedestal */}
-          <motion.div
-            key={`boss_hit_${bossHitShake}`}
-            animate={bossHitShake > 0 ? { x: [0, -10, 10, -5, 0], scale: [1, 0.94, 1.03, 1] } : undefined}
-            transition={{ duration: 0.28 }}
-            className="relative mt-1 flex flex-col items-center"
-          >
-            <AnimatePresence>
-              {bossSpeech && !activeQuiz && (
-                <motion.div
-                  key={bossSpeech}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute -right-28 top-1 z-20 max-w-[140px] rounded-2xl rounded-tl-sm border-2 border-[#dc2626] bg-[#fffdf7] px-2 py-1 text-center font-display text-[10px] font-bold leading-tight text-[#7f1d1d] shadow-md"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-lg shadow-lg ${
+                    u.side === 'player'
+                      ? u.isSuper
+                        ? 'border-[#fef08a] bg-gradient-to-b from-[#facc15] to-[#ea580c] shadow-[0_0_16px_rgba(250,204,21,0.9)]'
+                        : 'border-[#93c5fd] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8]'
+                      : 'border-[#fca5a5] bg-gradient-to-b from-[#ef4444] to-[#991b1b]'
+                  }`}
                 >
-                  {bossSpeech}
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <img
-              src={BOSS_ART[boss.sigil] ?? './art/boss_determinant.webp'}
-              alt={boss.name}
-              className="animate-boss-hover relative z-10 h-[108px] w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.75)] sm:h-[126px]"
-            />
-            <div className="-mt-2.5 h-3.5 w-24 rounded-full bg-black/50 blur-sm" />
-          </motion.div>
+                  {u.emoji}
+                </div>
+                <div className="-mt-1 h-1.5 w-9 overflow-hidden rounded-full border border-black/70 bg-black">
+                  <div
+                    className={u.side === 'player' ? 'h-full bg-[#4ade80]' : 'h-full bg-[#f87171]'}
+                    style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* BOTTOM: YOUR HERO TOWER */}
-        <div className="absolute inset-x-0 bottom-2 z-10 flex flex-col items-center">
-          {/* Hero Sprite */}
-          <motion.div
-            key={`hero_hit_${heroHitShake}`}
-            animate={heroHitShake > 0 ? { x: [0, -10, 10, -4, 0] } : undefined}
-            transition={{ duration: 0.26 }}
-            className="relative flex flex-col items-center"
-          >
-            <AnimatePresence>
-              {heroSpeech && !activeQuiz && (
-                <motion.div
-                  key={heroSpeech}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute -left-28 top-1 z-20 max-w-[140px] rounded-2xl rounded-br-sm border-2 border-[#2563eb] bg-[#fffdf7] px-2 py-1 text-center font-display text-[10px] font-bold leading-tight text-[#1e3a8a] shadow-md"
-                >
-                  {heroSpeech}
-                </motion.div>
-              )}
-            </AnimatePresence>
-            {heroShield > 0 && (
-              <div className="absolute inset-0 rounded-full border-2 border-[#4ade80]/70 bg-[#4ade80]/15 shadow-[0_0_20px_rgba(74,222,128,0.4)]" />
-            )}
-            <img
-              src={HERO_ART[profile.selectedHero]}
-              alt={hero.className}
-              className="animate-hero-breathe relative z-10 h-[100px] w-auto object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.7)] sm:h-[118px]"
-            />
-          </motion.div>
+        {/* Spell Beam & Laser Canvas */}
+        <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-25 h-full w-full" />
 
-          {/* Hero Tower HP Bar */}
-          <div className="-mt-1 w-[86%] max-w-[330px] rounded-xl border-2 border-[#fde047] bg-[#1e3a6d]/92 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[10.5px]">
-              <span className="font-display font-bold text-white">
-                LV.{profile.level} {hero.className}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {heroShield > 0 && (
-                  <span className="flex items-center gap-0.5 rounded bg-[#15803d] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-white">
-                    <Shield className="h-2.5 w-2.5" /> {heroShield}
-                  </span>
-                )}
-                <span className="flex items-center gap-0.5 font-mono text-[10px] font-extrabold text-[#bbf7d0]">
-                  <Heart className="h-2.5 w-2.5 fill-current" /> {heroHp}/{heroMaxHp}
-                </span>
-              </div>
-            </div>
-            <div className="relative mt-1 h-3.5 w-full overflow-hidden rounded-full border border-[#93c5fd]/70 bg-[#0f1e3a]">
-              <div
-                className="absolute inset-y-0 left-0 bg-[#fef08a] transition-all duration-300"
-                style={{ width: `${heroTrailPct}%` }}
-              />
-              <div
-                className="relative h-full bg-gradient-to-r from-[#16a34a] via-[#22c55e] to-[#4ade80] transition-all duration-200"
-                style={{ width: `${heroHpPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
+        {/* ⚡ 2× ELIXIER Banner */}
+        <AnimatePresence>
+          {doubleBanner && (
+            <motion.div
+              initial={{ scale: 0.5, opacity: 0 }}
+              animate={{ scale: 1.05, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              className="pointer-events-none absolute left-1/2 top-1/2 z-35 -translate-x-1/2 -translate-y-1/2 rounded-2xl border-4 border-[#fef08a] bg-gradient-to-r from-[#9333ea] via-[#d946ef] to-[#9333ea] px-5 py-2 text-center font-display text-2xl font-extrabold text-white shadow-2xl"
+            >
+              ⚡ 2× ELIXIER!
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* VERTICAL SPELL CANVAS */}
-        <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-20 h-full w-full" />
-
-        {/* FLOATING COMIC DAMAGE NUMBERS */}
+        {/* Floating Damage / Crown Numbers */}
         <div className="pointer-events-none absolute inset-0 z-30">
           <AnimatePresence>
             {floats.map((f) => (
               <motion.div
                 key={f.id}
-                initial={{ opacity: 0, y: 12, scale: 0.6 }}
-                animate={{ opacity: 1, y: -26, scale: f.big ? 1.2 : 1 }}
-                exit={{ opacity: 0, y: -52 }}
-                className={`absolute left-1/2 -translate-x-1/2 text-center ${
-                  f.target === 'boss' ? 'top-[26%]' : 'bottom-[26%]'
-                }`}
+                initial={{ opacity: 0, y: 10, scale: 0.6 }}
+                animate={{ opacity: 1, y: -22, scale: f.big ? 1.15 : 1 }}
+                exit={{ opacity: 0, y: -44 }}
+                style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, transform: 'translate(-50%, -50%)' }}
+                className="absolute whitespace-nowrap font-display font-extrabold"
               >
-                <div
-                  className={`font-display font-extrabold ${
-                    f.big ? 'text-4xl' : 'text-2xl'
-                  } ${
+                <span
+                  className={`${f.big ? 'text-xl' : 'text-lg'} ${
                     f.tone === 'gold'
                       ? 'text-[#fef08a]'
                       : f.tone === 'emerald'
@@ -858,46 +846,48 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   }`}
                   style={{
                     textShadow:
-                      '0 3px 0 #1f1208, 0 -2px 0 #1f1208, 2px 0 0 #1f1208, -2px 0 0 #1f1208',
+                      '0 2px 0 #1f1208, 0 -2px 0 #1f1208, 2px 0 0 #1f1208, -2px 0 0 #1f1208',
                   }}
                 >
                   {f.text}
-                </div>
-                {f.sub && (
-                  <span className="inline-block rounded-full border border-[#fde047] bg-[#2a170a]/95 px-2 py-0.5 font-display text-[10px] font-bold text-[#fff8dc]">
-                    {f.sub}
-                  </span>
-                )}
+                </span>
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
 
-        {/* ── ACTIVE MATH TASK OVERLAY (Pops cleanly over center arena!) ── */}
+        {/* ── ACTIVE MATH QUIZ POPUP (2-Button Blitz OR 4-Button Standard) ── */}
         <AnimatePresence>
           {activeQuiz && (
             <motion.div
               initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.92 }}
-              className="absolute inset-0 z-40 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px]"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-40 flex items-center justify-center bg-black/58 p-3 backdrop-blur-[2px]"
             >
-              <div className="w-full max-w-[390px] overflow-hidden rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-3 text-[#2b1a0c] shadow-2xl">
-                {/* Quiz Top Header + Golden Speed-Crit Bonus Bar */}
+              <div className="w-full max-w-[395px] overflow-hidden rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-3 text-[#2b1a0c] shadow-2xl">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1 rounded-full bg-[#2563eb] px-2.5 py-0.5 font-display text-[11px] font-bold text-white">
                     <span>{CLASH_CARDS[activeQuiz.cardId]?.emoji}</span>
                     <span>{CLASH_CARDS[activeQuiz.cardId]?.name}</span>
                   </span>
-                  <span className="rounded-full bg-[#b45309] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a]">
-                    {activeQuiz.task.topicBadge}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    {activeQuiz.task.isKlausurPro && (
+                      <span className="rounded-full bg-[#9333ea] px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-white">
+                        +12g PRO
+                      </span>
+                    )}
+                    <span className="rounded-full bg-[#b45309] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a]">
+                      {activeQuiz.task.topicBadge}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Speed Bonus Progress Bar */}
+                {/* Speed Bonus Bar */}
                 <div className="mt-2">
                   <div className="flex items-center justify-between font-mono text-[9.5px] font-bold text-[#785129]">
-                    <span>⚡ Schnell-Bonus (×1.5 CRIT + 1 Elixier)</span>
+                    <span>⚡ Schnell-Bonus (×1.45 CRIT + 1 Elixier)</span>
                     <span>{bonusPct > 0 ? 'AKTIV!' : 'Normal'}</span>
                   </div>
                   <div className="mt-0.5 h-2 w-full overflow-hidden rounded-full bg-[#d6b78d]">
@@ -908,21 +898,25 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   </div>
                 </div>
 
-                {/* Prompt & Crisp KaTeX Formula Box */}
-                <p className="mt-2.5 text-center font-display text-sm font-bold text-[#2b1a0c]">
+                <p className="mt-2 text-center font-display text-sm font-bold leading-snug text-[#2b1a0c]">
                   {activeQuiz.task.prompt}
                 </p>
-                <div className="my-2 flex min-h-[64px] items-center justify-center rounded-xl border-2 border-[#d4aa63] bg-white px-3 py-2 text-lg text-[#1f1208] shadow-inner">
-                  <KaTeXMath latex={activeQuiz.task.formulaLatex} displayMode={false} />
+
+                <div className="my-2 flex min-h-[60px] items-center justify-center rounded-xl border-2 border-[#d4aa63] bg-white px-2.5 py-2 text-base text-[#1f1208] shadow-inner">
+                  <KaTeXMath latex={activeQuiz.task.formulaLatex} />
                 </div>
 
-                {/* 2×2 Chunky Clash-Royale Answer Buttons */}
+                {/* 2 Giant Buttons for Wahr/Falsch OR 2×2 Grid */}
                 <div className="grid grid-cols-2 gap-2">
                   {activeQuiz.task.options.map((opt) => {
                     const answered = Boolean(activeQuiz.answeredOptionId);
                     const isPicked = activeQuiz.answeredOptionId === opt.id;
-                    let btnCls =
-                      'border-[#93c5fd] border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white hover:brightness-110';
+                    let btnCls = activeQuiz.task.isTrueFalse
+                      ? opt.id === 'tf_true'
+                        ? 'border-[#86efac] border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] text-white'
+                        : 'border-[#fca5a5] border-b-[#991b1b] bg-gradient-to-b from-[#ef4444] to-[#dc2626] text-white'
+                      : 'border-[#93c5fd] border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white hover:brightness-110';
+
                     if (answered) {
                       if (opt.isCorrect) {
                         btnCls =
@@ -931,7 +925,7 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                         btnCls =
                           'border-[#fca5a5] border-b-[#991b1b] bg-gradient-to-b from-[#ef4444] to-[#dc2626] text-white';
                       } else {
-                        btnCls = 'border-[#c4a678] border-b-[#8a6d43] bg-[#e5d2ad] text-[#6b4c28] opacity-65';
+                        btnCls = 'border-[#c4a678] border-b-[#8a6d43] bg-[#e5d2ad] text-[#6b4c28] opacity-60';
                       }
                     }
 
@@ -941,7 +935,9 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                         type="button"
                         disabled={answered}
                         onClick={() => handleAnswerOption(opt)}
-                        className={`flex min-h-[48px] items-center justify-center rounded-xl border-2 border-b-4 px-2 py-1.5 font-display text-base font-extrabold shadow transition active:translate-y-[2px] ${btnCls}`}
+                        className={`flex items-center justify-center rounded-xl border-2 border-b-4 px-2 py-2 font-display text-base font-extrabold shadow transition active:translate-y-[2px] ${
+                          activeQuiz.task.isTrueFalse ? 'min-h-[58px]' : 'min-h-[48px]'
+                        } ${btnCls}`}
                       >
                         <KaTeXMath latex={opt.latex} />
                       </button>
@@ -949,12 +945,11 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   })}
                 </div>
 
-                {/* Instant Learning Feedback Strip */}
                 {activeQuiz.answeredOptionId && (
                   <motion.div
-                    initial={{ opacity: 0, y: 6 }}
+                    initial={{ opacity: 0, y: 5 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`mt-2.5 rounded-xl border-2 p-2 text-center ${
+                    className={`mt-2 rounded-xl border-2 p-2 text-center ${
                       activeQuiz.outcome === 'wrong'
                         ? 'border-[#ef4444] bg-[#fee2e2] text-[#7f1d1d]'
                         : 'border-[#22c55e] bg-[#dcfce7] text-[#14532d]'
@@ -976,18 +971,19 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
           )}
         </AnimatePresence>
 
-        {/* ── VICTORY / DEFEAT CLASH CHEST OVERLAY ────────────────── */}
+        {/* ── VICTORY / DEFEAT CLASH CHEST SCREEN ── */}
         <AnimatePresence>
-          {battleOver && finalResult && (
+          {finalResult && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-sm"
             >
               <motion.div
                 initial={{ scale: 0.85, y: 18 }}
                 animate={{ scale: 1, y: 0 }}
-                className="w-full max-w-[360px] rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-4 text-center text-[#2b1a0c] shadow-2xl"
+                className="w-full max-w-[365px] rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-4 text-center text-[#2b1a0c] shadow-2xl"
               >
                 <div className="flex justify-center gap-2">
                   {[1, 2, 3].map((c) => (
@@ -1001,52 +997,75 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                     />
                   ))}
                 </div>
-                <h2 className="mt-1 font-display text-2xl font-extrabold text-[#2b1a0c]">
-                  {finalResult.won ? 'SIEG!' : 'NIEDERLAGE'}
+                <h2 className="mt-1 font-display text-2xl font-extrabold">
+                  {finalResult.won ? 'ARENA-SIEG!' : 'NIEDERLAGE'}
                 </h2>
                 <p className="text-xs font-bold text-[#785129]">
-                  {finalResult.solvedCount}/{finalResult.totalCount} Aufgaben richtig gelöst
+                  {finalResult.solvedCount}/{finalResult.totalCount} Aufgaben richtig
                   {finalResult.maxStreak >= 2 ? ` · 🔥 ${finalResult.maxStreak}× Serie` : ''}
                 </p>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-[#d4aa63] bg-white p-2.5">
+                <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-[#d4aa63] bg-white p-2">
                   <div className="flex flex-col items-center">
-                    <span className="flex items-center gap-1 font-display text-lg font-extrabold text-[#b45309]">
-                      <Coins className="h-4 w-4 text-[#f59e0b]" /> +{finalResult.goldEarned}g
+                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#b45309]">
+                      <Coins className="h-3.5 w-3.5 text-[#f59e0b]" /> +{finalResult.goldEarned}
                     </span>
-                    <span className="text-[10px] font-bold text-[#785129]">Gold-Beute</span>
+                    <span className="text-[9.5px] font-bold text-[#785129]">Gold</span>
                   </div>
                   <div className="flex flex-col items-center">
-                    <span className="flex items-center gap-1 font-display text-lg font-extrabold text-[#2563eb]">
-                      <Sparkles className="h-4 w-4 text-[#3b82f6]" /> +{finalResult.xpEarned} XP
+                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#2563eb]">
+                      <Trophy className="h-3.5 w-3.5 text-[#f59e0b]" />{' '}
+                      {finalResult.trophiesDelta >= 0 ? `+${finalResult.trophiesDelta}` : finalResult.trophiesDelta}
                     </span>
-                    <span className="text-[10px] font-bold text-[#785129]">Erfahrung</span>
+                    <span className="text-[9.5px] font-bold text-[#785129]">Trophäen</span>
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#7c3aed]">
+                      <Gift className="h-3.5 w-3.5" />{' '}
+                      {finalResult.chestReward === 'gold'
+                        ? 'Gold'
+                        : finalResult.chestReward === 'silver'
+                          ? 'Silber'
+                          : '—'}
+                    </span>
+                    <span className="text-[9.5px] font-bold text-[#785129]">Truhe</span>
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex gap-2">
+                {seedCode && (
+                  <button
+                    type="button"
+                    onClick={handleCopySeedResult}
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#c084fc] bg-[#7c3aed] py-1.5 font-display text-xs font-extrabold text-white"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{copiedSeed ? 'Ergebnis kopiert!' : `Freunde-Score teilen (${seedCode})`}</span>
+                  </button>
+                )}
+
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={onExit}
                     className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-[#2563eb] py-2 font-display text-xs font-extrabold text-white"
                   >
-                    Zum Deck
+                    <Sparkles className="h-3.5 w-3.5" /> Truhen & Deck
                   </button>
-                  {finalResult.won && arenaIndex < BOSS_ORDER.length - 1 ? (
+                  {finalResult.won && arenaIndex < ARENAS.length - 1 ? (
                     <button
                       type="button"
                       onClick={onNextArena}
                       className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] to-[#ea580c] py-2 font-display text-xs font-extrabold text-white"
                     >
-                      Nächste Arena!
+                      Weiter kämpfen!
                     </button>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => window.location.reload()}
+                      onClick={onExit}
                       className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] to-[#ea580c] py-2 font-display text-xs font-extrabold text-white"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" /> Nochmal
+                      <RotateCcw className="h-3.5 w-3.5" /> Zurück
                     </button>
                   )}
                 </div>
@@ -1057,15 +1076,13 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
       </main>
 
       {/* ── 3. BOTTOM FIXED CLASH ROYALE 4-CARD TRAY & ELIXIR BAR ── */}
-      <footer className="panel-iron shrink-0 space-y-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
-        {/* Elixir Liquid Bar + Ultimate Crown Button */}
+      <footer className="panel-iron shrink-0 space-y-1.5 px-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5">
         <div className="flex items-center gap-2">
           <div className="relative flex h-7 flex-1 items-center overflow-hidden rounded-full border-2 border-[#e879f9] bg-[#2a1233] shadow-inner">
             <div
               className="h-full bg-gradient-to-r from-[#a855f7] via-[#d946ef] to-[#ec4899] transition-all duration-100"
               style={{ width: `${(elixir / 10) * 100}%` }}
             />
-            {/* 10 Clash Royale Elixir Tick Dividers */}
             <div className="pointer-events-none absolute inset-0 grid grid-cols-10">
               {Array.from({ length: 10 }).map((_, idx) => (
                 <div key={idx} className="border-r border-black/25 last:border-r-0" />
@@ -1074,16 +1091,18 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
             <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2.5 font-display text-xs font-extrabold text-white drop-shadow">
               <span className="flex items-center gap-1">
                 <Droplets className="h-3.5 w-3.5 fill-[#f0abfc] text-[#f0abfc]" />
-                {elixirFloor}/10 Elixier
+                {elixirFloor}/10 {sim.doubleElixir ? '⚡2×' : 'Elixier'}
               </span>
-              <span className="text-[10px] opacity-90">Tippe eine Karte!</span>
+              <span className="text-[9.5px] opacity-95">
+                Spur: {selectedLane === 'left' ? '◀ Links' : 'Rechts ▶'}
+              </span>
             </div>
           </div>
 
           <button
             type="button"
             id="btn-clash-ult"
-            disabled={ultCharge < 100 || Boolean(activeQuiz) || Boolean(battleOver)}
+            disabled={ultCharge < 100 || Boolean(activeQuiz) || Boolean(sim.winner)}
             onClick={handleFireUlt}
             className={`relative flex h-7 shrink-0 items-center gap-1 overflow-hidden rounded-full border-2 px-3 font-display text-[11px] font-extrabold transition ${
               ultCharge >= 100
@@ -1102,8 +1121,8 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
           </button>
         </div>
 
-        {/* EXACT 4-CARD CLASH ROYALE GRID + TINY "NÄCHSTE" PREVIEW — ZERO SCROLL! */}
-        <div className="grid grid-cols-[1fr_1fr_1fr_1fr_52px] items-stretch gap-1.5">
+        {/* EXACT 4-CARD CLASH ROYALE GRID + "NÄCHSTE" SLOT — ZERO SCROLL! */}
+        <div className="grid grid-cols-[1fr_1fr_1fr_1fr_50px] items-stretch gap-1.5">
           {slots.map((cardId, idx) => {
             const card = CLASH_CARDS[cardId];
             if (!card) return null;
@@ -1113,21 +1132,24 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
             const chargeRatio = Math.min(1, elixir / card.elixir);
             const isBlue = card.discipline === 'linalg';
 
+            const rarityBorder = !affordable
+              ? 'border-[#7a5a38] bg-[#443120] text-[#cbb692] opacity-85'
+              : card.rarity === 'legendary'
+                ? 'border-[#f0abfc] bg-gradient-to-b from-[#fef9c3] via-[#fce7f3] to-[#e9d5ff] text-[#581c87] shadow-[0_4px_0_#7e22ce]'
+                : card.rarity === 'epic'
+                  ? 'border-[#c084fc] bg-gradient-to-b from-[#fffdf4] to-[#f3e8ff] text-[#581c87] shadow-[0_4px_0_#6b21a8]'
+                  : isBlue
+                    ? 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#dbeafe] text-[#1e3a8a] shadow-[0_4px_0_#1e40af]'
+                    : 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#fef3c7] text-[#78350f] shadow-[0_4px_0_#b45309]';
+
             return (
               <button
                 key={`${cardId}_${idx}`}
                 type="button"
-                disabled={Boolean(activeQuiz) || Boolean(battleOver)}
+                disabled={Boolean(activeQuiz) || Boolean(sim.winner)}
                 onClick={() => handleSelectCard(idx)}
-                className={`relative flex h-[112px] flex-col justify-between overflow-hidden rounded-xl border-[2.5px] p-1.5 text-center transition active:scale-95 ${
-                  affordable
-                    ? isBlue
-                      ? 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#dbeafe] text-[#1e3a8a] shadow-[0_4px_0_#1e40af] hover:-translate-y-0.5'
-                      : 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#fef3c7] text-[#78350f] shadow-[0_4px_0_#b45309] hover:-translate-y-0.5'
-                    : 'border-[#7a5a38] bg-[#443120] text-[#cbb692] opacity-85'
-                }`}
+                className={`relative flex h-[108px] flex-col justify-between overflow-hidden rounded-xl border-[2.5px] p-1.5 text-center transition active:scale-95 ${rarityBorder}`}
               >
-                {/* Clash Royale Unaffordable Elixir Fill Curtain */}
                 {!affordable && (
                   <div
                     className="pointer-events-none absolute inset-x-0 top-0 bg-black/55 transition-all duration-100"
@@ -1135,7 +1157,6 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   />
                 )}
 
-                {/* Top-left Purple Elixir Drop + Level */}
                 <div className="relative z-10 flex items-center justify-between">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[#f5d0fe] bg-gradient-to-b from-[#d946ef] to-[#9333ea] font-display text-[11px] font-extrabold text-white shadow">
                     {card.elixir}
@@ -1143,48 +1164,41 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   <span className="font-mono text-[8.5px] font-extrabold opacity-80">Lv.{lvl}</span>
                 </div>
 
-                {/* Big Center Icon + Short Name */}
                 <div className="relative z-10 flex flex-col items-center leading-tight">
                   <span className="text-2xl leading-none drop-shadow-sm">{card.emoji}</span>
-                  <span className="mt-0.5 w-full truncate font-display text-[10.5px] font-extrabold">
+                  <span className="mt-0.5 w-full truncate font-display text-[10px] font-extrabold">
                     {card.shortName}
                   </span>
                 </div>
 
-                {/* Bottom Power Pill */}
                 <div
-                  className={`relative z-10 rounded-md px-1 py-0.5 font-mono text-[9.5px] font-extrabold text-white ${
-                    stats.damage > 0 && stats.shield > 0
-                      ? 'bg-[#7c3aed]'
-                      : stats.shield > 0
+                  className={`relative z-10 rounded-md px-1 py-0.5 font-mono text-[9px] font-extrabold text-white ${
+                    card.rarity === 'legendary'
+                      ? 'bg-gradient-to-r from-[#d946ef] to-[#7c3aed]'
+                      : stats.shield > 0 && stats.damage === 0
                         ? 'bg-[#16a34a]'
                         : isBlue
                           ? 'bg-[#2563eb]'
                           : 'bg-[#d97706]'
                   }`}
                 >
-                  {stats.damage > 0 && stats.shield > 0
-                    ? `⚔${stats.damage} 🛡${stats.shield}`
-                    : stats.shield > 0
-                      ? `🛡️ +${stats.shield}`
-                      : `⚔️ ${stats.damage}`}
+                  {stats.shield > 0 && stats.damage === 0
+                    ? `🛡️ +${stats.shield}`
+                    : `⚔️ ${stats.damage}`}
                 </div>
               </button>
             );
           })}
 
-          {/* Classic Tiny "Nächste" Next-Card Preview Slot */}
           <div className="flex flex-col items-center justify-between rounded-xl border-2 border-[#78522d] bg-[#24160c] p-1 text-center">
-            <span className="font-mono text-[7.5px] font-extrabold uppercase tracking-tight text-[#d6b78d]">
-              Nächste
-            </span>
+            <span className="font-mono text-[7px] font-extrabold uppercase text-[#d6b78d]">Nächste</span>
             {nextCard && (
               <>
                 <span className="text-lg leading-none">{nextCard.emoji}</span>
-                <span className="w-full truncate font-display text-[8.5px] font-bold text-[#fef08a]">
+                <span className="w-full truncate font-display text-[8px] font-bold text-[#fef08a]">
                   {nextCard.shortName}
                 </span>
-                <span className="rounded-full bg-[#9333ea] px-1.5 font-mono text-[8.5px] font-extrabold text-white">
+                <span className="rounded-full bg-[#9333ea] px-1.5 font-mono text-[8px] font-extrabold text-white">
                   {nextCard.elixir}
                 </span>
               </>
