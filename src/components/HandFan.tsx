@@ -7,15 +7,16 @@ import { Card } from './Card';
 
 interface HandFanProps {
   state: GameState;
+  disabled?: boolean;
   onPlayCard: (cardUid: string) => void;
 }
 
-export const HandFan: React.FC<HandFanProps> = ({ state, onPlayCard }) => {
+export const HandFan: React.FC<HandFanProps> = ({ state, disabled = false, onPlayCard }) => {
   const [hoveredUid, setHoveredUid] = useState<string | null>(null);
   const count = state.hand.length;
 
   return (
-    <div className="relative flex min-h-[218px] w-full items-end justify-center px-2 pb-2 pt-2">
+    <div className="relative flex min-h-[206px] w-full items-end justify-center px-2 pb-1 pt-2">
       <div className="flex items-end justify-center">
         <AnimatePresence mode="popLayout">
           {state.hand.map((cardInst, idx) => {
@@ -23,29 +24,30 @@ export const HandFan: React.FC<HandFanProps> = ({ state, onPlayCard }) => {
             if (!def) return null;
 
             const canPlay =
+              !disabled &&
               !state.eigenChallenge &&
               ((state.sandboxMode && state.infiniteEnergy) || state.energy >= def.cost);
 
             const mid = (count - 1) / 2;
             const offset = idx - mid;
             const isHovered = hoveredUid === cardInst.uid;
-            const fanAngle = isHovered ? 0 : offset * (count > 5 ? 2.4 : 3.0);
-            const archY = isHovered ? -18 : Math.abs(offset) * Math.abs(offset) * 1.8;
-            const overlapMargin = count > 5 ? -20 : count > 4 ? -10 : 4;
+            const fanAngle = isHovered ? 0 : offset * (count > 5 ? 2.2 : 2.8);
+            const archY = isHovered ? -10 : Math.abs(offset) * Math.abs(offset) * 1.6;
+            const overlapMargin = count > 5 ? -18 : count > 4 ? -6 : 6;
             const preview = getLiveCardPreview(cardInst.defId, state, Boolean(cardInst.upgraded));
 
             return (
               <motion.div
                 key={cardInst.uid}
                 layout
-                initial={{ opacity: 0, y: 70, scale: 0.82, rotate: -8 }}
+                initial={{ opacity: 0, y: 65, scale: 0.84, rotate: -7 }}
                 animate={{
                   opacity: 1,
                   y: archY,
-                  scale: isHovered ? 1.07 : 1,
+                  scale: isHovered ? 1.08 : 1,
                   rotate: fanAngle,
                 }}
-                exit={{ opacity: 0, y: -90, scale: 0.72, transition: { duration: 0.18 } }}
+                exit={{ opacity: 0, y: -95, scale: 0.72, transition: { duration: 0.16 } }}
                 transition={{ type: 'spring', stiffness: 360, damping: 28 }}
                 onMouseEnter={() => setHoveredUid(cardInst.uid)}
                 onMouseLeave={() => setHoveredUid(null)}

@@ -35,62 +35,47 @@ export const Card: React.FC<CardProps> = ({
 
   const isLinAlg = def.discipline === 'linalg';
 
-  const borderCls = upgraded
-    ? canPlay
-      ? 'border-amber-400/80 hover:border-yellow-300 shadow-[0_0_20px_rgba(245,158,11,0.22)]'
-      : 'border-amber-500/40'
+  const cardSurface = upgraded
+    ? 'card-vellum-forged'
     : isLinAlg
-      ? canPlay
-        ? 'border-cyan-500/45 hover:border-cyan-300/90'
-        : 'border-slate-700/70'
-      : canPlay
-        ? 'border-amber-500/45 hover:border-amber-300/90'
-        : 'border-slate-700/70';
-
-  const glowShadow = upgraded
-    ? 'hover:shadow-[0_14px_36px_-6px_rgba(251,191,36,0.48)]'
-    : isLinAlg
-      ? 'hover:shadow-[0_14px_34px_-8px_rgba(34,211,238,0.38)]'
-      : 'hover:shadow-[0_14px_34px_-8px_rgba(245,158,11,0.38)]';
-
-  const topicPillCls = isLinAlg
-    ? 'bg-cyan-950/90 text-cyan-300 border-cyan-500/35'
-    : 'bg-amber-950/90 text-amber-300 border-amber-500/35';
+      ? 'card-vellum-linalg'
+      : 'card-vellum-analysis';
 
   const costBadgeCls = !canPlay
-    ? 'border-rose-500/50 bg-rose-950/80 text-rose-300'
-    : isLinAlg
-      ? 'border-cyan-400/80 bg-cyan-950 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.45)]'
-      : 'border-amber-400/80 bg-amber-950 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.45)]';
+    ? 'border-[#9e3333] bg-[#301010] text-[#f5a3a3]'
+    : upgraded
+      ? 'border-[#f0cf7d] bg-[#3a280e] text-[#fff0c2]'
+      : isLinAlg
+        ? 'border-[#65c6bf] bg-[#132b2a] text-[#bff5f0]'
+        : 'border-[#d99b44] bg-[#33210d] text-[#fce0ad]';
 
   const previewCls =
     preview?.tone === 'gold'
-      ? 'border-amber-300/80 bg-amber-950/95 text-yellow-200 shadow-[0_0_10px_rgba(251,191,36,0.35)]'
+      ? 'border-[#e8c47a] bg-[#38270c] text-[#fff0bd]'
       : preview?.tone === 'emerald'
-        ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
+        ? 'border-[#49b87c] bg-[#112e1e] text-[#a9f5cb]'
         : preview?.tone === 'crimson'
-          ? 'border-rose-500/70 bg-rose-950/90 text-rose-200'
-          : preview?.tone === 'amber'
-            ? 'border-amber-500/40 bg-amber-950/80 text-amber-200'
-            : 'border-cyan-500/40 bg-cyan-950/80 text-cyan-200';
+          ? 'border-[#c93b3b] bg-[#331010] text-[#ffbdbd]'
+          : isLinAlg
+            ? 'border-[#4ab3ad]/60 bg-[#112424] text-[#b4ebe7]'
+            : 'border-[#c99a4b]/60 bg-[#291d0f] text-[#f5dca8]';
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!interactive || isDragging || !cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    const ry = (px - 0.5) * 18;
-    const rx = (0.5 - py) * 16;
-    setTilt({ rx, ry, gx: px * 100, gy: py * 100 });
-  };
-
-  const handleMouseLeave = () => {
-    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
+    setTilt({
+      rx: (0.5 - py) * 16,
+      ry: (px - 0.5) * 18,
+      gx: px * 100,
+      gy: py * 100,
+    });
   };
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     setIsDragging(false);
-    if (canPlay && onPlay && info.offset.y < -65) {
+    if (canPlay && onPlay && info.offset.y < -60) {
       onPlay();
     }
   };
@@ -101,29 +86,33 @@ export const Card: React.FC<CardProps> = ({
       drag={interactive && canPlay ? 'y' : false}
       dragSnapToOrigin
       dragElastic={0.22}
-      dragConstraints={{ top: -150, bottom: 16 }}
+      dragConstraints={{ top: -160, bottom: 16 }}
       onDragStart={() => setIsDragging(true)}
       onDragEnd={handleDragEnd}
       onMouseEnter={() => {
         if (interactive) sfx.playCardHover();
       }}
       onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      onMouseLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 })}
       onClick={() => {
         if (interactive && canPlay && onPlay && !isDragging) {
           onPlay();
         }
       }}
       style={{
-        transform: `perspective(800px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-        transition: isDragging ? 'none' : 'transform 140ms ease-out',
+        transform: `perspective(820px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+        transition: isDragging ? 'none' : 'transform 130ms ease-out',
       }}
-      className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-b from-[#161e31] via-[#101625] to-[#0b0f1b] ${borderCls} ${
-        interactive && canPlay ? `cursor-pointer ${glowShadow}` : interactive ? 'cursor-not-allowed opacity-65' : ''
-      } ${compact ? 'h-[208px] w-[178px] p-2.5' : 'h-[224px] w-[198px] p-2.5'} shadow-xl`}
+      className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-lg ${cardSurface} ${
+        interactive && canPlay
+          ? 'cursor-pointer hover:-translate-y-1 hover:brightness-110'
+          : interactive
+            ? 'cursor-not-allowed opacity-60 grayscale-[35%]'
+            : ''
+      } ${compact ? 'h-[194px] w-[172px] p-2' : 'h-[208px] w-[192px] p-2.5'}`}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-label={`${def.name}, cost ${def.cost} energy. ${def.description}`}
+      aria-label={`${def.name}, Kost ${def.cost}. ${def.description}`}
       onKeyDown={(e) => {
         if (interactive && canPlay && onPlay && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
@@ -131,77 +120,58 @@ export const Card: React.FC<CardProps> = ({
         }
       }}
     >
-      {/* Dynamic holographic specular highlight */}
+      {/* Subtle candle-gold sheen following mouse */}
       <div
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
         style={{
-          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, ${
-            isLinAlg ? 'rgba(34,211,238,0.16)' : 'rgba(251,191,36,0.16)'
-          }, transparent 60%)`,
+          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(235, 200, 120, 0.16), transparent 62%)`,
         }}
       />
 
-      {/* Subtle top hairline accent */}
-      <div
-        className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
-          isLinAlg
-            ? 'bg-gradient-to-r from-transparent via-cyan-400/80 to-transparent'
-            : 'bg-gradient-to-r from-transparent via-amber-400/80 to-transparent'
-        }`}
-      />
+      {/* Brass Corner Rivets */}
+      <span className="pointer-events-none absolute left-1 top-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
+      <span className="pointer-events-none absolute right-1 top-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
+      <span className="pointer-events-none absolute bottom-1 left-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
+      <span className="pointer-events-none absolute bottom-1 right-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
 
-      {/* Top Row: Cost + Topic + Shortcut */}
-      <div className="relative z-10 flex items-center justify-between gap-1.5">
+      {/* Top Row: Mana Crystal + Discipline Tag + Keybind */}
+      <div className="relative z-10 flex items-center justify-between gap-1">
         <div
-          className={`flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${costBadgeCls}`}
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 font-mono text-[11px] font-extrabold shadow ${costBadgeCls}`}
         >
           {def.cost}
         </div>
-        <span
-          className={`truncate rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-semibold uppercase tracking-wider ${topicPillCls}`}
-        >
+        <span className="truncate font-mono text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#c7b08a]">
           {def.topicLabel}
         </span>
         {shortcut !== undefined ? (
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-700/80 bg-slate-900/90 font-mono text-[10px] font-semibold text-slate-400">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#5e482c] bg-[#16110c] font-mono text-[10px] font-bold text-[#bfa782]">
             {shortcut}
           </span>
         ) : (
-          <span className="font-mono text-[9px] text-slate-500">a={def.sequenceValue}</span>
+          <span className="font-mono text-[8.5px] text-[#8f7958]">a={def.sequenceValue}</span>
         )}
       </div>
 
-      {/* Card Title */}
-      <div className="relative z-10 mt-1">
-        <div className="flex items-center justify-between gap-1">
-          <h3 className="truncate font-display text-[12.5px] font-bold leading-snug text-slate-50">
-            {def.name}
-            {upgraded && <span className="ml-1 text-amber-300">+1</span>}
-          </h3>
-          {def.tag && (
-            <span className="shrink-0 rounded bg-slate-800/90 px-1 py-0.5 font-mono text-[8px] font-semibold text-slate-300">
-              {def.tag}
-            </span>
-          )}
-        </div>
-        <p className="truncate font-mono text-[9px] leading-snug text-slate-400">{def.subtitle}</p>
+      {/* Engraved Card Title */}
+      <div className="relative z-10 mt-1 text-center">
+        <h3 className="truncate font-display text-[12.5px] font-bold tracking-wide text-[#f5e7cb]">
+          {def.name}
+          {upgraded && <span className="ml-1 text-[#f5c85b]">+1</span>}
+        </h3>
       </div>
 
-      {/* Centerpiece KaTeX Formula Box */}
-      <div
-        className={`relative z-10 my-1 flex min-h-[42px] items-center justify-center overflow-hidden rounded-lg border bg-[#070a12]/90 px-1.5 py-1 ${
-          isLinAlg ? 'border-cyan-500/20 text-cyan-100' : 'border-amber-500/20 text-amber-100'
-        }`}
-      >
+      {/* Recessed Iron Formula Plate */}
+      <div className="relative z-10 my-1 flex min-h-[38px] items-center justify-center overflow-hidden rounded border border-[#594329]/70 bg-[#0d0a08]/95 px-1.5 py-1 text-[#f2dfba]">
         <div className="katex-card flex max-w-full items-center justify-center text-center">
           <KaTeXMath latex={def.formulaLatex} />
         </div>
       </div>
 
-      {/* Live Preview Chip */}
+      {/* Big Tactile Live Damage / Crit / Shield Banner */}
       {preview && (
         <div
-          className={`relative z-10 mb-1 truncate rounded border px-1.5 py-0.5 text-center font-mono text-[9px] font-semibold ${previewCls} ${
+          className={`relative z-10 mb-1 truncate rounded border px-1.5 py-0.5 text-center font-mono text-[9.5px] font-extrabold tracking-wide ${previewCls} ${
             preview.highlight ? 'animate-pulse' : ''
           }`}
         >
@@ -209,14 +179,14 @@ export const Card: React.FC<CardProps> = ({
         </div>
       )}
 
-      {/* Description */}
-      <p className="relative z-10 text-[10px] leading-[1.3] text-slate-300">
+      {/* Punchy 2-line Grimoire Description */}
+      <p className="relative z-10 line-clamp-2 text-center font-serif text-[11px] leading-[1.25] text-[#d6c5a7]">
         {def.description}
       </p>
 
-      {/* Bottom micro-footer: Sequence value for Monotonic Bound */}
-      <div className="relative z-10 mt-1 flex items-center justify-between border-t border-slate-800/80 pt-0.5 font-mono text-[8.5px] text-slate-500">
-        <span>{isLinAlg ? 'LINALG 1' : 'ANALYSIS 1'}</span>
+      {/* Bottom Tag Strip */}
+      <div className="relative z-10 mt-1 flex items-center justify-between border-t border-[#4a3723]/60 pt-0.5 font-mono text-[8px] uppercase tracking-wider text-[#8e7858]">
+        <span>{def.tag ?? def.kind}</span>
         <span>aₙ={def.sequenceValue}</span>
       </div>
     </motion.div>

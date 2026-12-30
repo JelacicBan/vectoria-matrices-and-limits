@@ -30,53 +30,58 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
   const nextBoss = BOSSES[state.bossOrder[state.bossIndex + 1] ?? ''];
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-7">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-7">
+      <img
+        src="./art/dungeon_arena.jpg"
+        alt="Dungeon Sanctuary"
+        className="pointer-events-none fixed inset-0 h-full w-full object-cover brightness-[0.3] contrast-[1.08]"
+      />
+      <div className="vignette-arena fixed inset-0" />
+
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-4xl rounded-2xl border border-slate-700/80 bg-[#0d1322]/95 p-6 shadow-2xl backdrop-blur-xl sm:p-8"
+        className="panel-iron relative z-10 w-full max-w-4xl rounded-xl p-6 sm:p-8"
       >
-        {/* Header */}
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-950/60 text-amber-300">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[#c99a4b] bg-[#291d0e]">
             {isDefeat ? (
-              <RotateCcw className="h-6 w-6 text-rose-400" />
+              <RotateCcw className="h-6 w-6 text-[#e05252]" />
             ) : isVictory ? (
-              <Trophy className="h-6 w-6 text-amber-300" />
+              <Trophy className="h-6 w-6 text-[#f5c85b]" />
             ) : (
-              <Award className="h-6 w-6 text-emerald-300" />
+              <Award className="h-6 w-6 text-[#6ee7a8]" />
             )}
           </div>
           <p
             className={`font-mono text-xs font-bold uppercase tracking-[0.25em] ${
-              isDefeat ? 'text-rose-400' : 'text-amber-400'
+              isDefeat ? 'text-[#e05252]' : 'text-[#c99a4b]'
             }`}
           >
             {isDefeat
-              ? 'RAID WIPE // NIEDERLAGE'
+              ? 'GEFALLEN IM DUNGEON'
               : isVictory
                 ? 'Q.E.D. // WELTBOSS BEZWUNGEN!!'
-                : 'BOSS BESIEGT // LOOT & LEVEL-UP'}
+                : 'BOSS BESIEGT // SCHATZTRUHE GEÖFFNET'}
           </p>
-          <h2 className="mt-1 font-display text-3xl font-bold text-slate-50">
+          <h2 className="mt-1 font-display text-3xl font-bold text-[#f7ebd2]">
             {isDefeat
-              ? 'Matrix Kollabiert'
+              ? 'Du wurdest besiegt'
               : isVictory
                 ? 'Legende von Vectoria!'
-                : 'Wähle 1 von 3 Loot-Karten'}
+                : 'Wähle 1 von 3 neuen Zaubern'}
           </h2>
 
-          {/* Loot Banner: XP + Gold + Level Up */}
           {state.lastLoot && !isDefeat && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5 font-mono text-xs">
-              <span className="flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-950/60 px-3 py-1 font-bold text-cyan-200">
-                <Sparkles className="h-3.5 w-3.5 text-cyan-300" /> +{state.lastLoot.xp} XP
+              <span className="flex items-center gap-1 rounded border border-[#4ab3ad]/60 bg-[#122b2b] px-3 py-1 font-bold text-[#a9f2ec]">
+                <Sparkles className="h-3.5 w-3.5 text-[#65c6bf]" /> +{state.lastLoot.xp} XP
               </span>
-              <span className="flex items-center gap-1 rounded-lg border border-amber-500/50 bg-amber-950/60 px-3 py-1 font-bold text-amber-300">
-                <Coins className="h-3.5 w-3.5 text-amber-400" /> +{state.lastLoot.gold} Gold
+              <span className="flex items-center gap-1 rounded border border-[#e8c47a]/70 bg-[#2e200c] px-3 py-1 font-bold text-[#ffe6a3]">
+                <Coins className="h-3.5 w-3.5 text-[#f2c45a]" /> +{state.lastLoot.gold} Gold
               </span>
               {state.lastLoot.leveledUp && (
-                <span className="animate-pulse rounded-lg border border-yellow-300/80 bg-gradient-to-r from-amber-600 to-yellow-600 px-3 py-1 font-extrabold text-white shadow-[0_0_20px_rgba(251,191,36,0.5)]">
+                <span className="animate-pulse rounded border border-[#ffe28a] bg-gradient-to-r from-[#b8731a] to-[#d99b44] px-3 py-1 font-extrabold text-[#fff8e6] shadow-[0_0_20px_rgba(242,196,90,0.5)]">
                   ★ LEVEL UP → LV.{state.rpg.level} (+10 MAX HP, +2 ATK)
                 </span>
               )}
@@ -84,34 +89,33 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
           )}
 
           {isReward && nextBoss && (
-            <p className="mt-2 font-mono text-xs text-slate-400">
-              Danach: <span className="text-amber-300">🔥 Taverne &amp; Schmiede</span> →{' '}
-              <span className="text-rose-300">{nextBoss.name} (Lv.{nextBoss.level})</span>
+            <p className="mt-2 font-mono text-xs text-[#bba684]">
+              Danach: <span className="text-[#f2c45a]">🔥 Lagerfeuer &amp; Schmiede</span> →{' '}
+              <span className="text-[#e87c6f]">{nextBoss.name} (Lv.{nextBoss.level})</span>
             </p>
           )}
         </div>
 
-        {/* Combat Parser Stats */}
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-[#070a12] p-3 text-center">
-            <div className="font-mono text-[10px] uppercase text-slate-400">Helden-Level</div>
-            <div className="mt-1 font-mono text-xl font-bold text-amber-300">
+          <div className="rounded-lg border border-[#473522] bg-[#120d0a] p-3 text-center">
+            <div className="font-mono text-[10px] uppercase text-[#a38e6d]">Helden-Level</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#f2c45a]">
               LV.{state.rpg.level}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-[#070a12] p-3 text-center">
-            <div className="font-mono text-[10px] uppercase text-slate-400">Genauigkeit</div>
-            <div className="mt-1 font-mono text-xl font-bold text-emerald-300">{accuracy}%</div>
+          <div className="rounded-lg border border-[#473522] bg-[#120d0a] p-3 text-center">
+            <div className="font-mono text-[10px] uppercase text-[#a38e6d]">Präzision</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#6ee7a8]">{accuracy}%</div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-[#070a12] p-3 text-center">
-            <div className="font-mono text-[10px] uppercase text-slate-400">Gesamt-DMG</div>
-            <div className="mt-1 font-mono text-xl font-bold text-cyan-300">
+          <div className="rounded-lg border border-[#473522] bg-[#120d0a] p-3 text-center">
+            <div className="font-mono text-[10px] uppercase text-[#a38e6d]">Gesamt-DMG</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#65c6bf]">
               {state.stats.damageDealt}
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-[#070a12] p-3 text-center">
-            <div className="font-mono text-[10px] uppercase text-slate-400">Crits / Geblockt</div>
-            <div className="mt-1 font-mono text-xl font-bold text-slate-200">
+          <div className="rounded-lg border border-[#473522] bg-[#120d0a] p-3 text-center">
+            <div className="font-mono text-[10px] uppercase text-[#a38e6d]">Crits / Pariert</div>
+            <div className="mt-1 font-mono text-xl font-bold text-[#f5e7cb]">
               {state.stats.crits} / {state.stats.damageBlocked}
             </div>
           </div>
@@ -122,15 +126,14 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
             {concepts.map(([topic, count]) => (
               <span
                 key={topic}
-                className="rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-300"
+                className="rounded border border-[#4f3b24] bg-[#17110d] px-2.5 py-0.5 font-mono text-[11px] text-[#d9c5a3]"
               >
-                {topic}: <span className="font-bold text-cyan-300">×{count}</span>
+                {topic}: <span className="font-bold text-[#f2c45a]">×{count}</span>
               </span>
             ))}
           </div>
         )}
 
-        {/* Reward Card Draft (1 of 3) */}
         {isReward && (
           <div className="mt-6">
             <div className="flex flex-wrap items-center justify-center gap-5">
@@ -140,9 +143,9 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onPickReward(cardId)}
-                    className="flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-950/70 px-4 py-1.5 font-mono text-xs font-bold text-amber-200 transition hover:bg-amber-900"
+                    className="flex items-center gap-1.5 rounded border border-[#c99a4b] bg-[#2e200d] px-4 py-1.5 font-mono text-xs font-bold text-[#ffe6a3] transition hover:bg-[#453013]"
                   >
-                    <Flame className="h-3.5 w-3.5" /> Karte nehmen → Taverne
+                    <Flame className="h-3.5 w-3.5 text-[#f2c45a]" /> Karte nehmen → Lagerfeuer
                   </button>
                 </div>
               ))}
@@ -152,16 +155,16 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onPickReward(null)}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+                className="flex items-center gap-1.5 rounded-lg border border-[#544028] bg-[#1a130e] px-4 py-2 font-mono text-xs text-[#d6c29f] transition hover:border-[#c99a4b]"
               >
-                <SkipForward className="h-3.5 w-3.5" /> Überspringen → Zur Taverne
+                <SkipForward className="h-3.5 w-3.5" /> Überspringen → Lagerfeuer
               </button>
               <button
                 type="button"
                 onClick={onEnterSandbox}
-                className="flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-4 py-2 font-mono text-xs text-cyan-200 transition hover:bg-cyan-950/80"
+                className="flex items-center gap-1.5 rounded-lg border border-[#4ab3ad]/50 bg-[#122626] px-4 py-2 font-mono text-xs text-[#9be8e2] transition hover:bg-[#193636]"
               >
-                <FlaskConical className="h-3.5 w-3.5" /> Sandbox Lab
+                <FlaskConical className="h-3.5 w-3.5" /> Sandbox
               </button>
             </div>
           </div>
@@ -172,23 +175,23 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
             <button
               type="button"
               onClick={onRestart}
-              className="flex items-center gap-2 rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-600 to-rose-600 px-6 py-2.5 font-display text-sm font-bold text-white transition hover:brightness-110"
+              className="flex items-center gap-2 rounded-lg border-2 border-[#ebd08d] bg-gradient-to-b from-[#a82d2d] to-[#6b1818] px-6 py-2 font-display text-sm font-bold text-[#fff5df] transition hover:brightness-115"
             >
-              <RotateCcw className="h-4 w-4" /> Neuer Raid
+              <RotateCcw className="h-4 w-4" /> Neuer Dungeon-Run
             </button>
             <button
               type="button"
               onClick={onEnterSandbox}
-              className="flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-950/50 px-5 py-2.5 font-mono text-xs font-semibold text-cyan-200 transition hover:bg-cyan-950/80"
+              className="flex items-center gap-2 rounded-lg border border-[#4ab3ad]/60 bg-[#122626] px-5 py-2 font-mono text-xs font-semibold text-[#9be8e2] transition hover:bg-[#193636]"
             >
-              <FlaskConical className="h-4 w-4" /> Sandbox Lab
+              <FlaskConical className="h-4 w-4" /> Sandbox
             </button>
             <button
               type="button"
               onClick={onReturnTitle}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-2.5 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="rounded-lg border border-[#544028] bg-[#1a130e] px-5 py-2 font-mono text-xs text-[#d6c29f] transition hover:border-[#c99a4b]"
             >
-              Klasse wechseln
+              Held wechseln
             </button>
           </div>
         )}

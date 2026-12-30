@@ -432,7 +432,7 @@ export type GameAction =
   | { type: 'USE_POTION'; kind: 'hp' | 'mana' }
   | { type: 'USE_OVERDRIVE' }
   | { type: 'RESOLVE_EIGEN_CHALLENGE'; selectedLambda: number }
-  | { type: 'END_TURN' }
+  | { type: 'END_TURN'; parryResult?: 'perfect' | 'guard' | 'miss' }
   | { type: 'PICK_REWARD'; cardDefId: string | null }
   | { type: 'TAVERN_HEAL' }
   | { type: 'TAVERN_BUY_RELIC'; relicId: string }
@@ -960,7 +960,7 @@ export function combatReducer(state: GameState, action: GameAction): GameState {
 
     case 'END_TURN': {
       if (state.screen !== 'battle' || state.eigenChallenge) return state;
-      return resolveEndTurn(state);
+      return resolveEndTurn(state, action.parryResult ?? 'miss');
     }
 
     case 'PICK_REWARD': {
@@ -1948,7 +1948,10 @@ function checkBossDefeated(state: GameState, boss: (typeof BOSSES)[string]): Gam
 
 // ── End Turn & Boss Intent Resolution ─────────────────────────────
 
-function resolveEndTurn(state: GameState): GameState {
+function resolveEndTurn(
+  state: GameState,
+  parryResult: 'perfect' | 'guard' | 'miss' = 'miss',
+): GameState {
   const bossId = state.bossOrder[state.bossIndex] ?? 'nullspace_golem';
   const boss = BOSSES[bossId] ?? BOSSES.nullspace_golem;
   const intent = boss.intents[state.bossIntentIndex % boss.intents.length];
@@ -1956,6 +1959,7 @@ function resolveEndTurn(state: GameState): GameState {
 
   let playerHp = state.playerHp;
   let playerShield = state.playerShield;
+  let bossHp = state.bossHp;
   let bossShield = state.bossShield;
   let linalg = { ...state.linalg };
   let analysis = { ...state.analysis };
@@ -1966,6 +1970,7 @@ function resolveEndTurn(state: GameState): GameState {
   const fx: FloatingFX[] = [];
   let shakeKind: GameState['shakeKind'] = 'none';
   let shakeNonce = state.shakeNonce;
+  let hitstopNonce = state.hitstopNonce;
 
   const hardBonus = state.difficulty === 'klausur_hard' ? 3 : 0;
 
@@ -2027,11 +2032,54 @@ function resolveEndTurn(state: GameState): GameState {
     });
   }
 
-  // 3. Boss Intent
-  const incomingDmg = intent.damage + hardBonus;
+  // 3. Boss Intent + Real-Time Skill Parry!
+  const rawIncoming = intent.damage + hardBonus;
   let wardNegated = false;
+  let perfectParried = false;
 
-  if (analysis.epsilonWard && incomingDmg > 0) {
+  if (parryResult === 'perfect' && rawIncoming > 0) {
+    perfectParried = true;
+    const counterDmg = 12 + rpg.attackBonus;
+    const hit = applyDamageToBoss(bossHp, bossShield, counterDmg, false);
+    bossHp = hit.bossHp;
+    bossShield = hit.bossShield;
+    rpg.bossHitNonce += 1;
+    rpg.overdrive = addOverdrive(rpg, 22);
+    rpg.comboCount += 1;
+    shakeKind = 'heavy';
+    shakeNonce += 1;
+    hitstopNonce += 1;
+    stats = {
+      ...stats,
+      damageBlocked: stats.damageBlocked + rawIncoming,
+      damageDealt: stats.damageDealt + counterDmg,
+      crits: stats.crits + 1,
+    };
+    raidLog = pushRaidLog(
+      raidLog,
+      state.turn,
+      `⚔️ PERFECT PARRY!! 0 DMG + ${counterDmg} KONTER-HIEB!`,
+      'gold',
+    );
+    fx.push(
+      {
+        id: nextUid('fx'),
+        text: 'PERFECT PARRY!!',
+        subtext: '+22% OVERDRIVE',
+        tone: 'gold',
+        target: 'player',
+        isCrit: true,
+      },
+      {
+        id: nextUid('fx'),
+        text: `-${counterDmg} KONTER!`,
+        subtext: 'RIPOSTE',
+        tone: 'gold',
+        target: 'boss',
+        isCrit: true,
+      },
+    );
+  } else if (analysis.epsilonWard && rawIncoming > 0) {
     const atkDelta = intent.attackDelta ?? 0.52;
     const check = checkEpsilonDeltaWard(
       fn,
@@ -2045,7 +2093,7 @@ function resolveEndTurn(state: GameState): GameState {
       rpg.overdrive = addOverdrive(rpg, 18);
       stats = {
         ...stats,
-        damageBlocked: stats.damageBlocked + incomingDmg,
+        damageBlocked: stats.damageBlocked + rawIncoming,
         theoremsTriggered: stats.theoremsTriggered + 1,
       };
       raidLog = pushRaidLog(raidLog, state.turn, `✨ ε-δ Ward negierte ${intent.name} (0 DMG)!`, 'emerald');
@@ -2063,45 +2111,52 @@ function resolveEndTurn(state: GameState): GameState {
         cardName: 'ε-δ Ward Block',
         discipline: 'analysis',
         outcome: 'counter',
-        summary: `Stetigkeits-Schild negierte ${intent.name} (${incomingDmg} DMG) komplett!`,
+        summary: `Stetigkeits-Schild negierte ${intent.name} (${rawIncoming} DMG) komplett!`,
         linesLatex: [`|x - x_0| = ${fmtNum(atkDelta)} \\le \\delta = ${fmtNum(check.deltaWindow)} \\implies 0\\text{ DMG}`],
       });
     }
   }
 
-  if (!wardNegated && incomingDmg > 0) {
-    const blocked = Math.min(playerShield, incomingDmg);
+  if (!perfectParried && !wardNegated && rawIncoming > 0) {
+    const effectiveDmg = parryResult === 'guard' ? Math.ceil(rawIncoming * 0.5) : rawIncoming;
+    const guardedSaved = rawIncoming - effectiveDmg;
+    const blocked = Math.min(playerShield, effectiveDmg);
     playerShield -= blocked;
-    const hpLoss = incomingDmg - blocked;
+    const hpLoss = effectiveDmg - blocked;
     playerHp = Math.max(0, playerHp - hpLoss);
-    stats = { ...stats, damageBlocked: stats.damageBlocked + blocked };
+    stats = { ...stats, damageBlocked: stats.damageBlocked + blocked + guardedSaved };
+    if (parryResult === 'guard') {
+      rpg.overdrive = addOverdrive(rpg, 10);
+    }
     if (hpLoss > 0) {
       rpg.heroHitNonce += 1;
-      rpg.overdrive = addOverdrive(rpg, 10); // Rage/Overdrive gain when taking a hit!
+      rpg.overdrive = addOverdrive(rpg, 10);
       shakeKind = 'heavy';
       shakeNonce += 1;
     }
     raidLog = pushRaidLog(
       raidLog,
       state.turn,
-      hpLoss > 0 ? `🩸 ${boss.name} nutzt ${intent.name}: -${hpLoss} HP` : `🛡️ ${intent.name} komplett geblockt!`,
+      hpLoss > 0
+        ? `🩸 ${boss.name} trifft: -${hpLoss} HP${parryResult === 'guard' ? ' (Halb-Block!)' : ''}`
+        : `🛡️ ${intent.name} komplett geblockt!`,
       hpLoss > 0 ? 'crimson' : 'emerald',
     );
     fx.push({
       id: nextUid('fx'),
-      text: hpLoss > 0 ? `-${hpLoss} HP` : `GEBLOCKT ${blocked}`,
-      subtext: intent.name,
+      text: hpLoss > 0 ? `-${hpLoss} HP` : `GEBLOCKT!`,
+      subtext: parryResult === 'guard' ? 'GUARD -50%' : intent.name,
       tone: hpLoss > 0 ? 'crimson' : 'emerald',
       target: 'player',
     });
   }
 
-  if (intent.shieldGain) {
+  if (intent.shieldGain && !perfectParried) {
     bossShield += intent.shieldGain;
     fx.push({ id: nextUid('fx'), text: `+${intent.shieldGain} SHD`, tone: 'cyan', target: 'boss' });
   }
 
-  if (intent.type === 'singular_lock') {
+  if (intent.type === 'singular_lock' && !perfectParried) {
     const angle = 25 + ((state.turn * 23) % 110);
     const P = singularProjectionMatrix(angle);
     linalg = { ...linalg, prevMatrix: linalg.matrix, matrix: P, singularLock: true };
@@ -2114,12 +2169,12 @@ function resolveEndTurn(state: GameState): GameState {
       summary: 'Boss kollabierte Arena-Matrix auf Rang 1 (det = 0)!',
       linesLatex: [`A \\leftarrow ${formatMatrixLatex(P, 2)},\\quad \\det(A) = 0`],
     });
-  } else if (intent.type === 'skew_debuff') {
+  } else if (intent.type === 'skew_debuff' && !perfectParried) {
     linalg = {
       ...linalg,
       debuffVector: [roundClean(1.3 + (state.turn % 3) * 0.25, 2), roundClean(1.7 - (state.turn % 2) * 0.3, 2)],
     };
-  } else if (intent.type === 'divergence_hazard') {
+  } else if (intent.type === 'divergence_hazard' && !perfectParried) {
     analysis.divergenceStacks += 2;
   }
 
@@ -2165,11 +2220,12 @@ function resolveEndTurn(state: GameState): GameState {
   const drawn = drawCards(state.drawPile, combinedDiscard, [], 5);
   const shouldSwitchStage = boss.discipline === 'hybrid' && nextPhase !== state.bossPhase;
 
-  return {
+  const nextState: GameState = {
     ...state,
     turn: state.turn + 1,
     playerHp,
     playerShield: nextTurnShield,
+    bossHp,
     bossShield,
     energy: state.maxEnergy,
     bossIntentIndex: nextIntentIdx,
@@ -2192,17 +2248,26 @@ function resolveEndTurn(state: GameState): GameState {
     raidLog,
     toast: {
       id: nextUid('toast'),
-      title: wardNegated ? 'ε-δ WARD NEGIERTE ANGRIFF!' : `ZUG ${state.turn + 1} · ${nextIntent.name.toUpperCase()}`,
-      detail: wardNegated
-        ? `Boss-Angriff abgeprallt! Nächster Zauber: ${nextIntent.name}.`
-        : nextIntent.description,
-      tone: wardNegated ? 'emerald' : nextPhase === 'linalg' ? 'cyan' : 'amber',
+      title: perfectParried
+        ? 'PERFECT PARRY + KONTER!!'
+        : wardNegated
+          ? 'ε-δ WARD NEGIERTE ANGRIFF!'
+          : `ZUG ${state.turn + 1} · ${nextIntent.name.toUpperCase()}`,
+      detail: perfectParried
+        ? `Boss-Angriff pariert & zurückgeschlagen! Nächster Zauber: ${nextIntent.name}.`
+        : wardNegated
+          ? `Boss-Angriff abgeprallt! Nächster Zauber: ${nextIntent.name}.`
+          : nextIntent.description,
+      tone: perfectParried ? 'gold' : wardNegated ? 'emerald' : nextPhase === 'linalg' ? 'cyan' : 'amber',
     },
     fxQueue: [...state.fxQueue, ...fx],
     shakeKind,
     shakeNonce,
+    hitstopNonce,
     stats,
   };
+
+  return checkBossDefeated(nextState, boss);
 }
 
 export function getNormalizedBossEigenRays(bossId: string): { eigenvalues: number[]; eigenvectors: Vec2[] } {

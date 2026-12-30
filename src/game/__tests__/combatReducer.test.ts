@@ -103,5 +103,12 @@ describe('VECTORIA combat reducer integration', () => {
     expect(state.rpg.overdrive).toBe(0);
     expect(state.bossHp).toBe(bossHpBefore - 32);
     expect(state.playerShield).toBeGreaterThanOrEqual(20);
+
+    // Perfect Parry deals 0 damage to hero and counter-slashes boss for 12 DMG!
+    const hpBeforeParry = state.playerHp;
+    const bossBeforeParry = state.bossHp;
+    state = combatReducer(state, { type: 'END_TURN', parryResult: 'perfect' });
+    expect(state.playerHp).toBe(hpBeforeParry);
+    expect(state.bossHp).toBe(bossBeforeParry - 12);
   });
 });

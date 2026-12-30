@@ -267,6 +267,26 @@ class SoundEngine {
     osc.stop(now + 0.19);
   }
 
+  public playParryClang(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Crisp high-metallic sword parry ring!
+    [1380, 2070, 2760].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.96, now + 0.35);
+      gain.gain.setValueAtTime(idx === 0 ? 0.16 : 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    });
+  }
+
   public playVictory(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

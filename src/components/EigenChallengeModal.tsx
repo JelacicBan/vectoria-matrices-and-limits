@@ -19,33 +19,33 @@ export const EigenChallengeModal: React.FC<EigenChallengeModalProps> = ({
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-md rounded-2xl border border-cyan-400/50 bg-[#0d1322] p-6 shadow-[0_0_50px_rgba(34,211,238,0.22)]"
+        className="panel-iron w-full max-w-md rounded-xl p-6"
       >
-        <div className="mb-3 flex items-center gap-2 text-cyan-300">
-          <Sparkles className="h-4 w-4" />
+        <div className="mb-3 flex items-center gap-2 text-[#ebd08d]">
+          <Sparkles className="h-4 w-4 text-[#f2c45a]" />
           <span className="font-mono text-xs font-bold uppercase tracking-widest">
-            CHARACTERISTIC POLYNOMIAL CHECK
+            EIGENWERT-DUELL // CHAR. POLYNOM
           </span>
         </div>
 
-        <h3 className="font-display text-lg font-bold text-slate-50">
-          Select a valid eigenvalue λ of matrix A
+        <h3 className="font-display text-lg font-bold text-[#f7ebd2]">
+          Wähle einen echten Eigenwert λ von A
         </h3>
-        <p className="mt-1 text-xs text-slate-400">
-          Correct match grants <span className="font-semibold text-cyan-300">+2 Energy</span> &amp;{' '}
-          <span className="font-semibold text-emerald-300">20 CRIT DMG</span>.
+        <p className="mt-1 font-serif text-sm text-[#c7b08a]">
+          Treffer gewährt <span className="font-bold text-[#65c6bf]">+2 Mana</span> &amp;{' '}
+          <span className="font-bold text-[#f2c45a]">20+ CRIT DMG</span>!
         </p>
 
         {/* Matrix & Characteristic Polynomial */}
-        <div className="my-4 space-y-2.5 rounded-xl border border-slate-700/80 bg-[#070a12] p-4 text-center">
-          <div className="text-cyan-200">
+        <div className="my-4 space-y-2.5 rounded-lg border border-[#4d3923] bg-[#0e0b09] p-4 text-center">
+          <div className="text-[#a9f2ec]">
             <KaTeXMath latex={`A = ${formatMatrixLatex(challenge.matrix, 1)}`} displayMode />
           </div>
-          <div className="border-t border-slate-800 pt-2.5 text-amber-200">
+          <div className="border-t border-[#3b2c1c] pt-2.5 text-[#f5d07a]">
             <KaTeXMath latex={challenge.polyLatex} />
           </div>
-          <div className="font-mono text-[11px] text-slate-400">
-            Hint: tr(A) = λ₁ + λ₂ = {fmtNum(challenge.trace)} &nbsp;·&nbsp; det(A) = λ₁·λ₂ ={' '}
+          <div className="font-mono text-[11px] text-[#baa684]">
+            Tipp: tr(A) = λ₁ + λ₂ = {fmtNum(challenge.trace)} &nbsp;·&nbsp; det(A) = λ₁·λ₂ ={' '}
             {fmtNum(challenge.det)}
           </div>
         </div>
@@ -57,11 +57,9 @@ export const EigenChallengeModal: React.FC<EigenChallengeModalProps> = ({
               key={opt}
               type="button"
               onClick={() => onSelect(opt)}
-              className="group flex flex-col items-center justify-center rounded-xl border border-cyan-500/40 bg-slate-900/90 py-3.5 font-mono text-lg font-bold text-cyan-200 transition hover:scale-[1.03] hover:border-cyan-300 hover:bg-cyan-950/70 hover:text-white active:scale-95"
+              className="group flex flex-col items-center justify-center rounded-lg border-2 border-[#7c5c2b] bg-[#1c140e] py-3 font-mono text-lg font-extrabold text-[#f5e7cb] transition hover:scale-[1.03] hover:border-[#ebd08d] hover:bg-[#30200d] active:scale-95"
             >
-              <span className="text-[10px] font-normal text-slate-400 group-hover:text-cyan-300">
-                λ =
-              </span>
+              <span className="text-[10px] font-normal text-[#bfa782]">λ =</span>
               <span>{fmtNum(opt)}</span>
             </button>
           ))}

@@ -37,29 +37,29 @@ export const ProofDrawer: React.FC<ProofDrawerProps> = ({ open, onClose, entries
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-            className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-md flex-col border-l border-slate-700/70 bg-[#0b101b]/95 shadow-2xl backdrop-blur-xl"
-            aria-label="Mathematical Proof Drawer"
+            className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-md flex-col border-l-2 border-[#7c5c2b] bg-[#130e0b]/96 shadow-2xl backdrop-blur-xl"
+            aria-label="Grimoire Beweis-Buch"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3.5">
+            <div className="flex items-center justify-between border-b border-[#473522] px-4 py-3.5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-950/50 text-cyan-300">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#c99a4b]/60 bg-[#291d0e] text-[#ebd08d]">
                   <BookOpen className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="font-display text-sm font-bold tracking-wider text-slate-100">
-                    PROOF LEDGER // Q.E.D.
+                  <h2 className="font-display text-sm font-bold tracking-wider text-[#f5e7cb]">
+                    GRIMOIRE // BEWEIS-BUCH
                   </h2>
-                  <p className="font-mono text-[11px] text-slate-400">
-                    Exact deterministic derivations for exam review
+                  <p className="font-mono text-[10.5px] text-[#a89272]">
+                    Deterministische Mathe-Beweise zu jedem Zauber
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-slate-700/70 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-500 hover:text-slate-100"
-                aria-label="Close Proof Drawer"
+                className="rounded border border-[#594329] bg-[#1c140e] p-1.5 text-[#c7b08a] transition hover:border-[#ebd08d] hover:text-white"
+                aria-label="Grimoire schließen"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -2,14 +2,20 @@
 @import "katex/dist/katex.min.css";
 
 @theme {
-  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-serif: "Crimson Pro", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-sans: "Inter", system-ui, sans-serif;
+  --font-sans: "Crimson Pro", Georgia, serif;
 
-  --color-obsidian: #07090f;
-  --color-slate-deep: #0c101a;
-  --color-slate-panel: #111726;
-  --color-slate-card: #141b2d;
+  --color-soot: #0e0b09;
+  --color-iron: #19130f;
+  --color-iron-light: #261d17;
+  --color-brass: #c99a4b;
+  --color-brass-bright: #ebd08d;
+  --color-vellum: #f0e3c6;
+  --color-blood: #c93b3b;
+  --color-verdigris: #4ab3ad;
+  --color-emerald-rune: #49b87c;
 }
 
 @layer base {
@@ -19,84 +25,135 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #07090f;
-    color: #e2e8f0;
-    font-family: var(--font-sans);
+    background-color: #0e0b09;
+    color: #efe3c8;
+    font-family: var(--font-serif);
   }
 }
 
-/* Tactile academic noise + subtle coordinate micro-grid backdrop */
-.bg-vectoria-backdrop {
-  background-color: #07090f;
+/* Warm parchment / iron grimoire textures */
+.bg-grimoire-dark {
+  background-color: #0e0b09;
   background-image:
-    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(14, 116, 144, 0.14), transparent 65%),
-    radial-gradient(ellipse 60% 50% at 85% 95%, rgba(217, 119, 6, 0.08), transparent 60%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    radial-gradient(ellipse 85% 60% at 50% 10%, rgba(168, 114, 42, 0.12), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, rgba(120, 32, 24, 0.12), transparent 65%);
 }
 
-.noise-overlay {
+.panel-iron {
+  background: linear-gradient(180deg, rgba(28, 22, 18, 0.94) 0%, rgba(17, 13, 10, 0.97) 100%);
+  border: 1px solid rgba(196, 152, 78, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 212, 146, 0.12),
+    0 10px 28px rgba(0, 0, 0, 0.65);
+}
+
+.card-vellum-linalg {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(74, 179, 173, 0.16), transparent 58%),
+    linear-gradient(180deg, #25201b 0%, #171310 55%, #110e0b 100%);
+  border: 2px solid #5c8a85;
+  box-shadow:
+    inset 0 0 0 1px rgba(235, 208, 141, 0.16),
+    0 12px 24px rgba(0, 0, 0, 0.72);
+}
+
+.card-vellum-analysis {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(212, 146, 56, 0.18), transparent 58%),
+    linear-gradient(180deg, #281f17 0%, #18120d 55%, #110d0a 100%);
+  border: 2px solid #a87b3b;
+  box-shadow:
+    inset 0 0 0 1px rgba(235, 208, 141, 0.18),
+    0 12px 24px rgba(0, 0, 0, 0.72);
+}
+
+.card-vellum-forged {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(235, 192, 92, 0.28), transparent 60%),
+    linear-gradient(180deg, #312414 0%, #1c140c 55%, #120d08 100%);
+  border: 2px solid #e5b95c;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 232, 166, 0.35),
+    0 0 22px rgba(229, 185, 92, 0.28),
+    0 12px 24px rgba(0, 0, 0, 0.75);
+}
+
+.vignette-arena {
   pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+  background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 48%, rgba(8, 6, 4, 0.82) 100%);
 }
 
-/* Screen shake animations for heavy crits & singular fizzles */
+/* Character idle breathing + floating animations */
+@keyframes hero-breathe {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(-4px) scaleY(1.018); }
+}
+
+@keyframes boss-hover {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-7px) scale(1.015); }
+}
+
+.animate-hero-breathe {
+  animation: hero-breathe 3.2s ease-in-out infinite;
+}
+
+.animate-boss-hover {
+  animation: boss-hover 3.8s ease-in-out infinite;
+}
+
+/* Visceral combat impact shakes */
 @keyframes shake-heavy {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  12% { transform: translate3d(-7px, -4px, 0) rotate(-0.4deg); }
-  26% { transform: translate3d(7px, 4px, 0) rotate(0.4deg); }
-  42% { transform: translate3d(-5px, 3px, 0) rotate(-0.25deg); }
-  58% { transform: translate3d(5px, -3px, 0) rotate(0.25deg); }
-  75% { transform: translate3d(-2px, 1px, 0); }
+  12% { transform: translate3d(-9px, -5px, 0) rotate(-0.5deg); }
+  28% { transform: translate3d(9px, 5px, 0) rotate(0.5deg); }
+  45% { transform: translate3d(-6px, 3px, 0) rotate(-0.3deg); }
+  62% { transform: translate3d(6px, -3px, 0) rotate(0.25deg); }
+  80% { transform: translate3d(-2px, 1px, 0); }
 }
 
 @keyframes shake-fizzle {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  20% { transform: translate3d(-5px, 0, 0); }
-  40% { transform: translate3d(5px, 0, 0); }
-  60% { transform: translate3d(-3px, 0, 0); }
-  80% { transform: translate3d(3px, 0, 0); }
+  20% { transform: translate3d(-6px, 0, 0); }
+  45% { transform: translate3d(6px, 0, 0); }
+  70% { transform: translate3d(-3px, 0, 0); }
 }
 
 .animate-shake-heavy {
-  animation: shake-heavy 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: shake-heavy 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .animate-shake-fizzle {
-  animation: shake-fizzle 0.28s ease-in-out both;
+  animation: shake-fizzle 0.26s ease-in-out both;
 }
 
-/* KaTeX polish inside dark cards */
+/* KaTeX inside cards & proofs */
 .katex {
-  font-size: 1.02em;
+  font-size: 1.0em;
   color: inherit;
 }
 
 .katex-card .katex {
-  font-size: 0.79em;
+  font-size: 0.78em;
   white-space: nowrap;
 }
 
 .katex-compact .katex {
-  font-size: 0.84em;
+  font-size: 0.85em;
 }
 
-/* Custom slim scrollbars */
+/* Subtle dark brass scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(16, 12, 9, 0.7);
 }
-
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 105, 0.6);
-  border-radius: 9999px;
+  background: rgba(180, 138, 68, 0.45);
+  border-radius: 3px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.85);
+  background: rgba(212, 168, 92, 0.7);
 }

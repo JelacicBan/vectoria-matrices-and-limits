@@ -1,10 +1,11 @@
 import React from 'react';
-import { Flame, FlaskRound, Layers, Sparkles, Zap } from 'lucide-react';
+import { Flame, FlaskRound, Layers, ShieldAlert, Sparkles, Zap } from 'lucide-react';
 import { HERO_CLASSES } from '../data/rpg';
 import type { GameState } from '../game/types';
 
 interface ActionBarProps {
   state: GameState;
+  parryActive: boolean;
   onUsePotion: (kind: 'hp' | 'mana') => void;
   onUseOverdrive: () => void;
   onEndTurn: () => void;
@@ -12,18 +13,20 @@ interface ActionBarProps {
 
 export const ActionBar: React.FC<ActionBarProps> = ({
   state,
+  parryActive,
   onUsePotion,
   onUseOverdrive,
   onEndTurn,
 }) => {
   const hero = HERO_CLASSES[state.archetype];
-  const overdriveReady = state.rpg.overdrive >= 100 && !state.eigenChallenge;
-  const canUseHp = state.rpg.hpPotions > 0 && state.playerHp < state.playerMaxHp && !state.eigenChallenge;
-  const canUseMana = state.rpg.manaPotions > 0 && !state.eigenChallenge;
+  const overdriveReady = state.rpg.overdrive >= 100 && !state.eigenChallenge && !parryActive;
+  const canUseHp =
+    state.rpg.hpPotions > 0 && state.playerHp < state.playerMaxHp && !state.eigenChallenge && !parryActive;
+  const canUseMana = state.rpg.manaPotions > 0 && !state.eigenChallenge && !parryActive;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-[#0b101d]/95 px-3 py-2 shadow-xl backdrop-blur-md">
-      {/* Left: Energy Orbs + Deck Piles */}
+    <div className="panel-iron flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5">
+      {/* Left: Mana Orbs + Grimoire Piles */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-1.5">
           <div className="flex items-center gap-1">
@@ -32,92 +35,89 @@ export const ActionBar: React.FC<ActionBarProps> = ({
               return (
                 <span
                   key={i}
-                  className={`flex h-6 w-6 items-center justify-center rounded-md border transition ${
+                  className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition ${
                     filled
-                      ? 'border-cyan-400 bg-cyan-500/25 text-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.45)]'
-                      : 'border-slate-700 bg-slate-900 text-slate-600'
+                      ? 'border-[#65c6bf] bg-[#163837] text-[#a9f5ef] shadow-[0_0_10px_rgba(74,179,173,0.5)]'
+                      : 'border-[#3d2e1e] bg-[#140f0b] text-[#4a3a2a]'
                   }`}
                 >
-                  <Zap className="h-3.5 w-3.5" />
+                  <Zap className="h-3 w-3" />
                 </span>
               );
             })}
           </div>
-          <span className="font-mono text-xs font-bold text-cyan-200">
+          <span className="font-mono text-xs font-extrabold text-[#ebd08d]">
             {state.sandboxMode && state.infiniteEnergy ? '∞' : `${state.energy}/${state.maxEnergy}`}
           </span>
         </div>
 
-        <div className="hidden items-center gap-2 border-l border-slate-800 pl-3 font-mono text-[11px] text-slate-400 sm:flex">
+        <div className="hidden items-center gap-2 border-l border-[#473522] pl-3 font-mono text-[11px] text-[#a89373] sm:flex">
           <span className="flex items-center gap-1" title="Nachziehstapel">
-            <Layers className="h-3.5 w-3.5 text-cyan-400" /> {state.drawPile.length}
+            <Layers className="h-3.5 w-3.5 text-[#c99a4b]" /> {state.drawPile.length}
           </span>
           <span>·</span>
-          <span title="Ablagestapel">Ablage {state.discardPile.length}</span>
+          <span>Ablage {state.discardPile.length}</span>
         </div>
       </div>
 
-      {/* Center: MMORPG Consumables (Q / W) + OVERDRIVE ULTIMATE (R) */}
+      {/* Center: Potions + Overdrive Limit Break */}
       <div className="flex flex-wrap items-center gap-2">
-        {/* HP Potion [Q] */}
         <button
           type="button"
           id="btn-potion-hp"
           onClick={() => onUsePotion('hp')}
           disabled={!canUseHp}
           title="Heiltrank (+25 HP) · Taste [Q]"
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold transition ${
+          className={`flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
             canUseHp
-              ? 'border-emerald-500/60 bg-emerald-950/75 text-emerald-200 hover:bg-emerald-900/90 active:scale-95'
-              : 'cursor-not-allowed border-slate-800 bg-slate-900/60 text-slate-500'
+              ? 'border-[#49b87c] bg-[#143020] text-[#b4f5d0] hover:bg-[#1b452d] active:scale-95'
+              : 'cursor-not-allowed border-[#36291d] bg-[#140f0b] text-[#5e4d3b]'
           }`}
         >
-          <FlaskRound className="h-3.5 w-3.5 text-emerald-400" />
+          <FlaskRound className="h-3.5 w-3.5 text-[#5cd694]" />
           <span>HP ×{state.rpg.hpPotions}</span>
-          <span className="rounded bg-slate-950/80 px-1 text-[9px] text-slate-400">Q</span>
+          <span className="rounded bg-[#0d0a08] px-1 text-[9px] text-[#9e8a6b]">Q</span>
         </button>
 
-        {/* Mana Elixir [W] */}
         <button
           type="button"
           id="btn-potion-mana"
           onClick={() => onUsePotion('mana')}
           disabled={!canUseMana}
           title="Mana-Elixier (+2 Energie) · Taste [W]"
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold transition ${
+          className={`flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
             canUseMana
-              ? 'border-cyan-500/60 bg-cyan-950/75 text-cyan-200 hover:bg-cyan-900/90 active:scale-95'
-              : 'cursor-not-allowed border-slate-800 bg-slate-900/60 text-slate-500'
+              ? 'border-[#4ab3ad] bg-[#132e2e] text-[#b5f2ee] hover:bg-[#1b4242] active:scale-95'
+              : 'cursor-not-allowed border-[#36291d] bg-[#140f0b] text-[#5e4d3b]'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+          <Sparkles className="h-3.5 w-3.5 text-[#65c6bf]" />
           <span>Mana ×{state.rpg.manaPotions}</span>
-          <span className="rounded bg-slate-950/80 px-1 text-[9px] text-slate-400">W</span>
+          <span className="rounded bg-[#0d0a08] px-1 text-[9px] text-[#9e8a6b]">W</span>
         </button>
 
-        {/* OVERDRIVE LIMIT BREAK [R] */}
         <button
           type="button"
           id="btn-overdrive-ult"
           onClick={onUseOverdrive}
           disabled={!overdriveReady}
           title={`${hero.ultimateName}: ${hero.ultimateDesc} · Taste [R]`}
-          className={`relative overflow-hidden rounded-lg border px-3 py-1.5 font-display text-xs font-bold tracking-wider transition ${
+          className={`relative overflow-hidden rounded border px-3 py-1 font-display text-xs font-bold tracking-wider transition ${
             overdriveReady
-              ? 'animate-pulse border-amber-300 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white shadow-[0_0_24px_rgba(245,158,11,0.65)] hover:brightness-110 active:scale-95'
-              : 'cursor-not-allowed border-slate-700/90 bg-slate-900 text-slate-300'
+              ? 'animate-pulse border-[#ffe28a] bg-gradient-to-r from-[#b8731a] via-[#d98a26] to-[#c93b3b] text-[#fff8e6] shadow-[0_0_24px_rgba(232,179,71,0.7)] hover:brightness-110 active:scale-95'
+              : 'cursor-not-allowed border-[#5e4527] bg-[#17110c] text-[#bfa782]'
           }`}
         >
           {!overdriveReady && (
             <div
-              className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-amber-500/30 to-orange-500/35 transition-all duration-300"
+              className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#8f5616]/55 to-[#c9882c]/55 transition-all duration-300"
               style={{ width: `${state.rpg.overdrive}%` }}
             />
           )}
           <span className="relative z-10 flex items-center gap-1.5">
-            <Flame className={`h-3.5 w-3.5 ${overdriveReady ? 'text-yellow-100' : 'text-amber-400'}`} />
+            <Flame className={`h-3.5 w-3.5 ${overdriveReady ? 'text-[#fff3b8]' : 'text-[#d99b44]'}`} />
             {overdriveReady ? (
-              <span>ULTIMATE READY! [R]</span>
+              <span>ULTIMATE! [R]</span>
             ) : (
               <span className="font-mono text-[11px]">OVERDRIVE {state.rpg.overdrive}%</span>
             )}
@@ -125,15 +125,17 @@ export const ActionBar: React.FC<ActionBarProps> = ({
         </button>
       </div>
 
-      {/* Right: End Turn */}
+      {/* Right: End Turn -> Triggers Real-Time Parry Phase! */}
       <button
         type="button"
         id="btn-end-turn"
         onClick={onEndTurn}
-        disabled={Boolean(state.eigenChallenge)}
-        className="rounded-lg border border-amber-400/70 bg-gradient-to-r from-amber-600 to-rose-600 px-4 py-1.5 font-display text-xs font-bold uppercase tracking-wider text-white shadow-[0_0_18px_rgba(245,158,11,0.28)] transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+        disabled={Boolean(state.eigenChallenge) || parryActive}
+        className="flex items-center gap-1.5 rounded border-2 border-[#c99a4b] bg-gradient-to-b from-[#8f2626] to-[#591515] px-4 py-1 font-display text-xs font-bold uppercase tracking-wider text-[#fff2d9] shadow-[0_0_16px_rgba(184,50,50,0.4)] transition hover:brightness-115 active:scale-95 disabled:opacity-50"
       >
-        Zug Beenden <span className="ml-1 font-mono text-[10px] opacity-80">[Space]</span>
+        <ShieldAlert className="h-3.5 w-3.5 text-[#f2cf7e]" />
+        <span>Zug Beenden</span>
+        <span className="font-mono text-[10px] text-[#e8c47a]">[Space]</span>
       </button>
     </div>
   );

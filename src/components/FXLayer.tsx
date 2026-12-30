@@ -17,9 +17,9 @@ const TONE_CLASSES: Record<FloatingFX['tone'], string> = {
 };
 
 const TARGET_POS: Record<FloatingFX['target'], string> = {
-  boss: 'top-[16%] left-[52%] -translate-x-1/2',
-  stage: 'top-[46%] left-1/2 -translate-x-1/2',
-  player: 'bottom-[24%] left-[22%] -translate-x-1/2',
+  boss: 'top-[24%] left-[74%] -translate-x-1/2',
+  stage: 'top-[36%] left-1/2 -translate-x-1/2',
+  player: 'top-[28%] left-[25%] -translate-x-1/2',
 };
 
 const FXItem: React.FC<{ item: FloatingFX; onExpire: (id: string) => void }> = ({
