@@ -59,8 +59,7 @@ const BOSS_ART: Record<string, string> = {
   warden: './art/boss_warden.webp',
 };
 
-const APK_RELEASE_URL =
-  'https://github.com/JelacicBan/vectoria-matrices-and-limits/releases/latest/download/Vectoria-Royale.apk';
+const APK_RELEASE_URL = './Vectoria-Royale.apk';
 
 export const ClashHome: React.FC<ClashHomeProps> = ({
   profile,
@@ -297,12 +296,11 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
               {!isInsideApk && (
                 <a
                   href={APK_RELEASE_URL}
-                  target="_blank"
-                  rel="noreferrer"
+                  download="Vectoria-Royale.apk"
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#86efac] bg-[#15803d]/90 py-1.5 font-display text-xs font-bold text-white shadow transition hover:brightness-110"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Android App (.APK) herunterladen</span>
+                  <span>Android App (.APK) herunterladen (2,1 MB)</span>
                 </a>
               )}
             </div>
