@@ -2,9 +2,8 @@
 @import "katex/dist/katex.min.css";
 
 @theme {
-  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
-  --font-sans: "Nunito", system-ui, sans-serif;
-  --font-serif: "Nunito", system-ui, sans-serif;
+  --font-display: "Fredoka", "Nunito", system-ui, -apple-system, sans-serif;
+  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -15,16 +14,18 @@
     min-height: 100dvh;
     margin: 0;
     padding: 0;
-    background-color: #0b162c;
-    color: #f8fafc;
+    background-color: #eef2f6;
+    color: #1e293b;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+    -webkit-font-smoothing: antialiased;
   }
 
   button,
   [role="button"] {
     touch-action: manipulation;
+    user-select: none;
   }
 }
 
@@ -36,239 +37,141 @@
   scrollbar-width: none;
 }
 
-/* ── AUTHENTIC SUPERCELL / CLASH ROYALE VISUAL SYSTEM ─────────────────── */
+/* ── ULTRA-CLEAN TACTILE APP-STORE CANVAS (DUOLINGO / BRILLIANT INSPIRED) ── */
 
-/* Royal Sapphire Striped Studio Background (Lobby & Deck) */
-.cr-royal-bg {
-  background-color: #102652;
-  background-image:
-    radial-gradient(ellipse 95% 58% at 50% 24%, rgba(56, 189, 248, 0.34), transparent 68%),
-    radial-gradient(ellipse 80% 45% at 50% 88%, rgba(15, 23, 42, 0.78), transparent 72%),
-    repeating-linear-gradient(
-      -35deg,
-      rgba(255, 255, 255, 0.032) 0px,
-      rgba(255, 255, 255, 0.032) 18px,
-      transparent 18px,
-      transparent 36px
-    ),
-    linear-gradient(180deg, #1b448e 0%, #102755 56%, #0a1836 100%);
+.app-canvas {
+  background-color: #f7f9fc;
+  background-image: radial-gradient(#dbe3ee 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
 }
 
-/* Chunky Supercell Display Text Outlines */
-.cr-stroke {
-  text-shadow:
-    0 2px 0 rgba(9, 17, 36, 0.95),
-    0 -1.5px 0 rgba(9, 17, 36, 0.9),
-    1.5px 0 0 rgba(9, 17, 36, 0.9),
-    -1.5px 0 0 rgba(9, 17, 36, 0.9),
-    0 4px 8px rgba(0, 0, 0, 0.45);
+.app-surface {
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 4px 0 #cbd5e1;
 }
 
-.cr-stroke-sm {
-  text-shadow:
-    0 1.5px 0 rgba(9, 17, 36, 0.95),
-    1px 0 0 rgba(9, 17, 36, 0.85),
-    -1px 0 0 rgba(9, 17, 36, 0.85);
+.app-surface-flat {
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
 }
 
-/* Metallic Royal Navy Chrome Header / Bar */
-.cr-bar-navy {
-  background: linear-gradient(180deg, #223f7a 0%, #162a54 55%, #0e1c3b 100%);
-  border-color: #3b63ad;
-  box-shadow:
-    inset 0 1.5px 0 rgba(191, 219, 254, 0.28),
-    inset 0 -2px 0 rgba(7, 13, 28, 0.65),
-    0 6px 20px rgba(0, 0, 0, 0.45);
-}
+/* ── CHUNKY 3D TACTILE BUTTONS WITH REAL PRESS DEPTH ────────────────────── */
 
-/* Dark Slate Glass Card Panel */
-.cr-panel {
-  background: linear-gradient(180deg, rgba(28, 52, 99, 0.92) 0%, rgba(16, 31, 64, 0.96) 100%);
-  border: 2px solid rgba(96, 165, 250, 0.35);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.16),
-    0 6px 18px rgba(0, 0, 0, 0.42);
-}
-
-/* Glossy 3D Supercell Battle Button (Warm Golden-Orange with Specular Rim) */
-.cr-btn-gold {
+.btn-3d {
   position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 48%, #ea580c 100%);
-  border: 2.5px solid #fef9c3;
-  border-bottom: 6px solid #9a3412;
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 90ms ease, filter 120ms ease;
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(4px);
+}
+
+.btn-3d-green {
+  background: linear-gradient(180deg, #65d608 0%, #58cc02 100%);
+  color: #ffffff;
+  border: 2px solid #46a302;
   box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -2px 0 rgba(180, 62, 12, 0.5),
-    0 8px 22px rgba(234, 88, 12, 0.42),
-    0 4px 10px rgba(0, 0, 0, 0.45);
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 5px 0 #46a302,
+    0 10px 20px rgba(88, 204, 2, 0.25);
+}
+.btn-3d-green:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #46a302;
 }
 
-.cr-btn-gold::before {
-  content: "";
-  position: absolute;
-  inset: 2px 4px auto 4px;
-  height: 36%;
-  border-radius: 12px 12px 24px 24px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
-
-.cr-btn-gold::after {
-  content: "";
-  position: absolute;
-  top: -30%;
-  left: -70%;
-  width: 45%;
-  height: 170%;
-  background: linear-gradient(
-    115deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.45) 50%,
-    transparent 100%
-  );
-  transform: skewX(-18deg);
-  animation: cr-shine-sweep 3.4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-/* Glossy 3D Royal Blue Button */
-.cr-btn-blue {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 52%, #1d4ed8 100%);
-  border: 2.5px solid #bfdbfe;
-  border-bottom: 6px solid #1e3a8a;
+.btn-3d-blue {
+  background: linear-gradient(180deg, #2cc0ff 0%, #1cb0f6 100%);
+  color: #ffffff;
+  border: 2px solid #1899d6;
   box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.45),
-    0 8px 20px rgba(37, 99, 235, 0.36),
-    0 4px 10px rgba(0, 0, 0, 0.45);
+    inset 0 2px 0 rgba(255, 255, 255, 0.34),
+    0 5px 0 #1899d6,
+    0 10px 20px rgba(28, 176, 246, 0.24);
+}
+.btn-3d-blue:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #1899d6;
 }
 
-.cr-btn-blue::before {
-  content: "";
-  position: absolute;
-  inset: 2px 4px auto 4px;
-  height: 36%;
-  border-radius: 12px 12px 24px 24px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
-
-/* Glossy 3D Emerald Button */
-.cr-btn-green {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(180deg, #4ade80 0%, #22c55e 52%, #15803d 100%);
-  border: 2.5px solid #bbf7d0;
-  border-bottom: 5px solid #14532d;
+.btn-3d-amber {
+  background: linear-gradient(180deg, #ffb020 0%, #ff9600 100%);
+  color: #ffffff;
+  border: 2px solid #e07b00;
   box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.42),
-    0 6px 16px rgba(22, 163, 74, 0.38);
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    0 5px 0 #cc7000,
+    0 10px 20px rgba(255, 150, 0, 0.26);
+}
+.btn-3d-amber:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #cc7000;
 }
 
-/* Keep legacy helper alias for any modals */
-.panel-iron {
-  background: linear-gradient(180deg, #213c73 0%, #13254a 100%);
-  border: 2px solid #4873c4;
+.btn-3d-violet {
+  background: linear-gradient(180deg, #b86bff 0%, #9333ea 100%);
+  color: #ffffff;
+  border: 2px solid #7e22ce;
   box-shadow:
-    inset 0 1.5px 0 rgba(191, 219, 254, 0.25),
-    0 4px 0 #091224,
-    0 10px 24px rgba(0, 0, 0, 0.45);
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 5px 0 #6b21a8,
+    0 10px 20px rgba(147, 51, 234, 0.25);
+}
+.btn-3d-violet:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #6b21a8;
 }
 
-/* Rotating Conic Sunburst Rays for Chest Opening & Victory */
-@keyframes cr-spin-slow {
+.btn-3d-red {
+  background: linear-gradient(180deg, #ff5f5f 0%, #ff4b4b 100%);
+  color: #ffffff;
+  border: 2px solid #dc2626;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 5px 0 #b91c1c,
+    0 10px 20px rgba(255, 75, 75, 0.24);
+}
+.btn-3d-red:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #b91c1c;
+}
+
+.btn-3d-white {
+  background: #ffffff;
+  color: #334155;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 4px 0 #cbd5e1;
+}
+.btn-3d-white:active:not(:disabled) {
+  box-shadow: 0 1px 0 #cbd5e1;
+}
+
+/* Soft spinning sunburst for rewards & victory */
+@keyframes spin-gentle {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
-.cr-sunburst-gold {
+.vault-rays {
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(254, 240, 138, 0.28) 0deg 14deg,
-    transparent 14deg 30deg
+    rgba(255, 198, 0, 0.24) 0deg 15deg,
+    transparent 15deg 30deg
   );
-  animation: cr-spin-slow 14s linear infinite;
+  animation: spin-gentle 18s linear infinite;
 }
 
-.cr-sunburst-magic {
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgba(232, 121, 249, 0.34) 0deg 12deg,
-    rgba(56, 189, 248, 0.2) 12deg 20deg,
-    transparent 20deg 30deg
-  );
-  animation: cr-spin-slow 10s linear infinite;
-}
-
-@keyframes cr-shine-sweep {
-  0%, 62% { left: -75%; opacity: 0; }
-  72% { opacity: 1; }
-  100% { left: 135%; opacity: 0; }
-}
-
-@keyframes cr-float {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-7px) scale(1.025); }
-}
-
-@keyframes cr-chest-wiggle {
-  0%, 72%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
-  78% { transform: translateY(-4px) rotate(-5deg) scale(1.06, 0.95); }
-  84% { transform: translateY(-8px) rotate(5deg) scale(0.96, 1.07); }
-  90% { transform: translateY(-2px) rotate(-3deg) scale(1.03, 0.97); }
-}
-
-.animate-boss-hover {
-  animation: cr-float 3s ease-in-out infinite;
-}
-
-.animate-chest-ready {
-  animation: cr-chest-wiggle 2.4s ease-in-out infinite;
-}
-
-/* Juicy arcade impact shakes */
-@keyframes shake-heavy {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  14% { transform: translate3d(-7px, -4px, 0) rotate(-0.5deg); }
-  30% { transform: translate3d(7px, 3px, 0) rotate(0.5deg); }
-  48% { transform: translate3d(-4px, 3px, 0) rotate(-0.3deg); }
-  66% { transform: translate3d(4px, -2px, 0) rotate(0.2deg); }
-  84% { transform: translate3d(-2px, 1px, 0); }
-}
-
-.animate-shake-heavy {
-  animation: shake-heavy 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-}
-
-/* KaTeX typography */
+/* KaTeX clean typography */
 .katex {
-  font-size: 1.02em;
+  font-size: 1.05em;
   color: inherit;
 }
 
-.katex-card .katex {
-  font-size: 0.78em;
-  white-space: nowrap;
-}
-
-.katex-compact .katex {
-  font-size: 0.85em;
-}
-
-/* Sleek Royal Navy scrollbars */
+/* Subtle clean scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(10, 22, 48, 0.6);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(96, 165, 250, 0.5);
+  background: #cbd5e1;
   border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(250, 204, 21, 0.8);
 }

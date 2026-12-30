@@ -7,7 +7,6 @@ import {
   Loader2,
   LogIn,
   LogOut,
-  Shield,
   Swords,
   Trophy,
   Users,
@@ -22,7 +21,6 @@ import {
   signInWithGoogle,
   signOutGoogle,
 } from '../firebase/client';
-import type { PlayerProfile } from '../game/clashDeck';
 import {
   createMultiplayerRoom,
   ensureLeaderboardProfile,
@@ -30,15 +28,13 @@ import {
   joinMultiplayerRoom,
   subscribeMultiplayerRoom,
   type LeaderboardEntry,
-  type MultiplayerMode,
   type MultiplayerRoom,
 } from '../game/multiplayerService';
 
 interface MultiplayerModalProps {
   open: boolean;
   user: User | null;
-  profile: PlayerProfile;
-  selectedArena: number;
+  playerLevel: number;
   onClose: () => void;
   onStartLiveRoom: (room: MultiplayerRoom) => void;
   onStartOfflineSeed: (seedCode: string) => void;
@@ -47,8 +43,7 @@ interface MultiplayerModalProps {
 export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   open,
   user,
-  profile,
-  selectedArena,
+  playerLevel,
   onClose,
   onStartLiveRoom,
   onStartOfflineSeed,
@@ -61,10 +56,9 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-  const [showBrowserSignInFallback, setShowBrowserSignInFallback] = useState(false);
+  const [showBrowserFallback, setShowBrowserFallback] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Watch waiting room until a friend joins!
   useEffect(() => {
     if (!waitingRoom) return;
     const unsub = subscribeMultiplayerRoom(
@@ -81,7 +75,6 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
     return unsub;
   }, [waitingRoom, onStartLiveRoom]);
 
-  // Sync & load global leaderboard when opening Leaderboard tab while signed in
   useEffect(() => {
     if (!open || subTab !== 'leaderboard' || !user) return;
     let active = true;
@@ -109,8 +102,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   const standaloneUrl =
     isNativeApk ||
     (typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' ||
-        window.location.hostname.endsWith('.local')))
+      (window.location.hostname === 'localhost' || window.location.hostname.endsWith('.local')))
       ? PUBLIC_WEB_URL
       : typeof window !== 'undefined'
         ? window.location.href
@@ -122,9 +114,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
     try {
       if (isNativeApk) {
         launchApkBrowserLogin();
-        setInfoMsg(
-          'Browser geöffnet! Melde dich dort mit Google an — danach springst du automatisch angemeldet zurück in die App.',
-        );
+        setInfoMsg('Chrome geöffnet — nach der Anmeldung springst du automatisch zurück in die App.');
         return;
       }
       await signInWithGoogle();
@@ -137,7 +127,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
         msg.includes('cancelled-popup-request') ||
         msg.includes('unauthorized-domain')
       ) {
-        setShowBrowserSignInFallback(true);
+        setShowBrowserFallback(true);
       }
       setErrorMsg('Anmeldung fehlgeschlagen. Öffne die App ggf. direkt im Browser.');
     } finally {
@@ -145,11 +135,11 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
     }
   };
 
-  const handleCreate = async (mode: MultiplayerMode) => {
+  const handleCreate = async () => {
     setErrorMsg(null);
     setBusy(true);
     try {
-      const room = await createMultiplayerRoom(mode, selectedArena, profile.level);
+      const room = await createMultiplayerRoom('pvp_1v1', 0, playerLevel);
       sfx.playMatrixLock();
       setWaitingRoom(room);
     } catch (err) {
@@ -167,7 +157,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
     setErrorMsg(null);
     setBusy(true);
     try {
-      const room = await joinMultiplayerRoom(joinCode, profile.level);
+      const room = await joinMultiplayerRoom(joinCode, playerLevel);
       sfx.playLevelUp();
       onStartLiveRoom(room);
     } catch (err) {
@@ -178,19 +168,21 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060f24]/82 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-sm">
       <motion.div
         initial={{ scale: 0.9, opacity: 0, y: 16 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-        className="w-full max-w-[410px] overflow-hidden rounded-3xl border-[3px] border-[#60a5fa] bg-gradient-to-b from-[#172d5e] to-[#0c1a38] text-white shadow-2xl"
+        className="app-surface w-full max-w-[400px] overflow-hidden rounded-3xl"
       >
-        {/* Modal Header */}
-        <div className="cr-bar-navy flex items-center justify-between border-b-2 px-4 py-3 text-white">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b-2 border-[#E2E8F0] px-4 py-3">
           <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-[#fde047]" />
-            <h2 className="cr-stroke-sm font-display text-base font-extrabold tracking-wide">
-              ZUSAMMEN SPIELEN
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0284C7]">
+              <Users className="h-4.5 w-4.5" />
+            </div>
+            <h2 className="font-display text-base font-extrabold text-[#0F172A]">
+              Mit Freunden spielen
             </h2>
           </div>
           <button
@@ -199,19 +191,19 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               setWaitingRoom(null);
               onClose();
             }}
-            className="rounded-xl bg-white/10 p-1.5 text-white hover:bg-white/20"
+            className="rounded-xl bg-[#F1F5F9] p-1.5 text-[#475569] hover:bg-[#E2E8F0]"
             aria-label="Schließen"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Sub-Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 bg-[#091329] p-1.5">
+        {/* Clean 3-Pill Sub-Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 bg-[#F8FAFC] p-2">
           {([
-            ['rooms', '⚔️ Live-Raum'],
-            ['leaderboard', '🏆 Rangliste'],
-            ['seed', '🎯 Offline-Seed'],
+            ['rooms', 'Live 1v1'],
+            ['leaderboard', 'Rangliste'],
+            ['seed', 'Offline-Seed'],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -220,10 +212,10 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                 setErrorMsg(null);
                 setSubTab(id);
               }}
-              className={`rounded-xl py-1.5 font-display text-[11px] font-extrabold transition ${
+              className={`rounded-xl py-1.5 font-display text-xs font-extrabold transition ${
                 subTab === id
-                  ? 'cr-stroke-sm bg-gradient-to-b from-[#facc15] to-[#ea580c] text-white shadow'
-                  : 'text-[#93c5fd] hover:text-white'
+                  ? 'bg-[#1CB0F6] text-white shadow-sm'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
               {label}
@@ -231,24 +223,24 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
           ))}
         </div>
 
-        <div className="p-3.5 text-[#1e293b]">
-          {/* Account Strip for Online Tabs */}
+        <div className="p-4">
           {subTab !== 'seed' && (
-            <div className="mb-3 flex items-center justify-between rounded-xl border border-[#d6b276] bg-[#fff9eb] px-3 py-2">
+            <div className="mb-3 flex items-center justify-between rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
               {user ? (
                 <>
                   <div className="min-w-0">
-                    <div className="truncate font-display text-xs font-extrabold text-[#1e3a8a]">
-                      🟢 {user.displayName || 'Online-Spieler'}
+                    <div className="flex items-center gap-1.5 truncate font-display text-xs font-extrabold text-[#0F172A]">
+                      <span className="h-2 w-2 rounded-full bg-[#58CC02]" />
+                      <span>{user.displayName || 'Online-Spieler'}</span>
                     </div>
-                    <div className="text-[10px] font-bold text-[#785129]">
-                      Bereit für Live 1v1, 2v2 Koop & Rangliste
+                    <div className="text-[10.5px] font-semibold text-[#64748B]">
+                      Bereit für Live 1v1 & Rangliste
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => signOutGoogle()}
-                    className="flex items-center gap-1 rounded-lg border border-[#d6b276] bg-white px-2 py-1 text-[10px] font-bold text-[#785129]"
+                    className="flex items-center gap-1 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#475569]"
                   >
                     <LogOut className="h-3 w-3" /> Abmelden
                   </button>
@@ -256,26 +248,26 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               ) : (
                 <div className="flex w-full flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#5c3c1b]">
-                      Für Live-Räume & Rangliste kurz anmelden:
+                    <span className="text-xs font-bold text-[#475569]">
+                      Für Live-Duelle kurz anmelden:
                     </span>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={handleGoogleLogin}
-                      className="flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-[#2563eb] px-3 py-1.5 font-display text-xs font-extrabold text-white shadow"
+                      className="btn-3d btn-3d-blue flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-display text-xs font-extrabold"
                     >
                       <LogIn className="h-3.5 w-3.5" /> Google Login
                     </button>
                   </div>
-                  {(isEmbedded || showBrowserSignInFallback) && (
+                  {(isEmbedded || showBrowserFallback) && (
                     <a
                       href={standaloneUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-1 rounded-lg bg-[#1e40af] py-1 text-[11px] font-bold text-white"
+                      className="flex items-center justify-center gap-1 rounded-xl bg-[#0F172A] py-1.5 text-xs font-bold text-white"
                     >
-                      <ExternalLink className="h-3 w-3" /> Im Browser öffnen zum Anmelden
+                      <ExternalLink className="h-3.5 w-3.5" /> Im Browser öffnen
                     </a>
                   )}
                 </div>
@@ -284,35 +276,34 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
           )}
 
           {infoMsg && !user && (
-            <div className="mb-2.5 rounded-xl border border-[#93c5fd] bg-[#dbeafe] px-3 py-2 text-center text-xs font-bold text-[#1e3a8a]">
+            <div className="mb-3 rounded-xl bg-[#E0F2FE] px-3 py-2 text-center text-xs font-bold text-[#0369A1]">
               {infoMsg}
             </div>
           )}
 
           {errorMsg && (
-            <div className="mb-2.5 rounded-xl border border-[#ef4444] bg-[#fee2e2] px-3 py-1.5 text-center text-xs font-bold text-[#991b1b]">
+            <div className="mb-3 rounded-xl bg-[#FEE2E2] px-3 py-2 text-center text-xs font-bold text-[#B91C1C]">
               {errorMsg}
             </div>
           )}
 
-          {/* ── TAB A: LIVE 1v1 & 2v2 KOOP-RAID ROOMS ── */}
           {subTab === 'rooms' && (
             <>
               {waitingRoom ? (
-                <div className="rounded-2xl border-2 border-[#fde047] bg-white p-4 text-center shadow-inner">
-                  <span className="rounded-full bg-[#7c3aed] px-3 py-0.5 font-display text-[10px] font-extrabold text-white">
-                    {waitingRoom.mode === 'pvp_1v1' ? '⚔️ LIVE 1v1 DUELL' : '🤝 2v2 KOOP-RAID'}
+                <div className="rounded-2xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-4 text-center">
+                  <span className="rounded-full bg-[#1CB0F6] px-3 py-0.5 font-display text-[10px] font-extrabold uppercase text-white">
+                    Live 1v1 Raum
                   </span>
-                  <div className="mt-2 font-mono text-4xl font-extrabold tracking-[0.22em] text-[#1e3a8a]">
+                  <div className="mt-2 font-mono text-4xl font-extrabold tracking-[0.2em] text-[#0F172A]">
                     {waitingRoom.code}
                   </div>
-                  <p className="mt-1 text-xs font-bold text-[#785129]">
-                    Gib diesen Code deinem Freund — der Kampf startet automatisch, sobald er beitritt!
+                  <p className="mt-1 text-xs font-semibold text-[#475569]">
+                    Teile diesen Code — das Match startet sofort, sobald dein Freund beitritt.
                   </p>
-                  <div className="mt-3 flex items-center justify-center gap-2 text-xs font-extrabold text-[#2563eb]">
+                  <div className="mt-3 flex items-center justify-center gap-2 text-xs font-extrabold text-[#0284C7]">
                     <Loader2 className="h-4 w-4 animate-spin" /> Warte auf Mitspieler...
                   </div>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-4 flex gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -320,64 +311,49 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                         setCopiedCode(true);
                         window.setTimeout(() => setCopiedCode(false), 1500);
                       }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#93c5fd] bg-[#2563eb] py-1.5 font-display text-xs font-extrabold text-white"
+                      className="btn-3d btn-3d-blue flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 font-display text-xs font-extrabold"
                     >
                       <Copy className="h-3.5 w-3.5" /> {copiedCode ? 'Kopiert!' : 'Code kopieren'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setWaitingRoom(null)}
-                      className="rounded-xl border-2 border-[#d6b276] bg-[#fff8ea] px-3 py-1.5 font-display text-xs font-extrabold text-[#785129]"
+                      className="btn-3d btn-3d-white rounded-xl px-3.5 py-2 font-display text-xs font-extrabold"
                     >
                       Abbrechen
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={!user || busy}
-                      onClick={() => handleCreate('pvp_1v1')}
-                      className="flex flex-col items-center rounded-2xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#f59e0b] to-[#ea580c] p-3 text-white shadow disabled:opacity-45"
-                    >
-                      <Swords className="h-6 w-6" />
-                      <span className="mt-1 font-display text-sm font-extrabold">1v1 Raum</span>
-                      <span className="text-[10px] font-bold opacity-90">Gegeneinander live!</span>
-                    </button>
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    disabled={!user || busy}
+                    onClick={handleCreate}
+                    className="btn-3d btn-3d-green flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-display text-base font-extrabold disabled:opacity-45"
+                  >
+                    <Swords className="h-5 w-5" />
+                    <span>Neuen 1v1-Raum erstellen</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      disabled={!user || busy}
-                      onClick={() => handleCreate('coop_2v2')}
-                      className="flex flex-col items-center rounded-2xl border-2 border-[#86efac] border-b-4 border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] p-3 text-white shadow disabled:opacity-45"
-                    >
-                      <Shield className="h-6 w-6" />
-                      <span className="mt-1 font-display text-sm font-extrabold">2v2 Koop-Raid</span>
-                      <span className="text-[10px] font-bold opacity-90">Gemeinsam vs Boss!</span>
-                    </button>
-                  </div>
-
-                  {/* Join Existing Room by 4-Digit Code */}
-                  <div className="rounded-2xl border-2 border-[#d6b276] bg-white p-2.5">
-                    <div className="text-[11px] font-extrabold text-[#5c3c1b]">
-                      Freund hat schon einen Raum? Code eingeben:
+                  <div className="rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <div className="text-xs font-bold text-[#475569]">
+                      Raum-Code von einem Freund eingeben:
                     </div>
-                    <div className="mt-1.5 flex gap-2">
+                    <div className="mt-2 flex gap-2">
                       <input
                         type="text"
                         maxLength={6}
                         value={joinCode}
                         onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                        placeholder="z.B. A7K9P2"
-                        className="min-w-0 flex-1 rounded-xl border-2 border-[#c49245] bg-[#fffdf7] px-3 py-1.5 font-mono text-base font-extrabold uppercase tracking-widest text-[#1e3a8a] focus:border-[#2563eb] focus:outline-none"
+                        placeholder="A7K9P2"
+                        className="min-w-0 flex-1 rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 font-mono text-base font-extrabold uppercase tracking-widest text-[#0F172A] focus:border-[#1CB0F6] focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={!user || busy}
                         onClick={handleJoin}
-                        className="rounded-xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-[#2563eb] px-4 py-1.5 font-display text-xs font-extrabold text-white disabled:opacity-45"
+                        className="btn-3d btn-3d-blue rounded-xl px-4 py-2 font-display text-xs font-extrabold disabled:opacity-45"
                       >
                         Beitreten
                       </button>
@@ -388,82 +364,68 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
             </>
           )}
 
-          {/* ── TAB B: GLOBAL LIVE LEADERBOARD ── */}
           {subTab === 'leaderboard' && (
-            <div className="max-h-[250px] space-y-1.5 overflow-y-auto">
+            <div className="max-h-[240px] space-y-2 overflow-y-auto">
               {busy ? (
-                <div className="flex items-center justify-center py-8 text-xs font-bold text-[#785129]">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Lade Globale Rangliste...
+                <div className="flex items-center justify-center py-8 text-xs font-bold text-[#64748B]">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Lade Rangliste...
                 </div>
               ) : !user ? (
-                <p className="py-6 text-center text-xs font-bold text-[#bfdbfe]">
-                  Melde dich oben mit Google an, um die globale Rangliste zu sehen!
+                <p className="py-6 text-center text-xs font-semibold text-[#64748B]">
+                  Melde dich oben mit Google an, um die globale Rangliste zu sehen.
                 </p>
               ) : leaderboard.length === 0 ? (
-                <p className="py-6 text-center text-xs font-bold text-[#bfdbfe]">
-                  Noch keine Einträge — starte einen Online-Kampf und sichere dir Platz 1!
+                <p className="py-6 text-center text-xs font-semibold text-[#64748B]">
+                  Noch keine Einträge — spiele dein erstes Online-Duell!
                 </p>
               ) : (
-                leaderboard.map((row, idx) => {
-                  const winRate = row.mpMatches > 0 ? Math.round((row.mpWins / row.mpMatches) * 100) : 0;
-                  return (
-                    <div
-                      key={row.uid}
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
-                        row.uid === user.uid
-                          ? 'border-[#60a5fa] bg-[#1e3a8a] text-white'
-                          : 'border-[#335394] bg-[#0f1d3d] text-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`flex h-6 w-6 items-center justify-center rounded-full font-display text-xs font-extrabold ${
-                            idx === 0
-                              ? 'bg-[#facc15] text-[#78350f]'
-                              : idx === 1
-                                ? 'bg-[#cbd5e1] text-[#334155]'
-                                : idx === 2
-                                  ? 'bg-[#fdba74] text-[#7c2d12]'
-                                  : 'bg-[#1e3a8a] text-[#bfdbfe]'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div>
-                          <div className="font-display text-xs font-extrabold">{row.displayName}</div>
-                          <div className="font-mono text-[9.5px] font-bold text-[#93c5fd]">
-                            {row.mpMatches} Online-Matches · {winRate}% Siegquote
-                          </div>
+                leaderboard.map((row, idx) => (
+                  <div
+                    key={row.uid}
+                    className={`flex items-center justify-between rounded-2xl border-2 px-3 py-2 ${
+                      row.uid === user.uid
+                        ? 'border-[#7DD3FC] bg-[#F0F9FF]'
+                        : 'border-[#E2E8F0] bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] font-display text-xs font-extrabold text-[#334155]">
+                        {idx + 1}
+                      </span>
+                      <div>
+                        <div className="font-display text-xs font-extrabold text-[#0F172A]">
+                          {row.displayName}
+                        </div>
+                        <div className="font-mono text-[10px] font-semibold text-[#64748B]">
+                          {row.mpMatches} Online-Matches
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 font-mono text-xs font-extrabold">
-                        <span className="flex items-center gap-0.5 text-[#fde047]">
-                          <Trophy className="h-3.5 w-3.5 text-[#facc15]" /> {row.mpWins}
-                        </span>
-                        <span className="flex items-center gap-0.5 text-[#93c5fd]">
-                          <Crown className="h-3.5 w-3.5" /> {row.mpMatches}
-                        </span>
-                      </div>
                     </div>
-                  );
-                })
+                    <div className="flex items-center gap-2 font-mono text-xs font-extrabold">
+                      <span className="flex items-center gap-0.5 text-[#D97706]">
+                        <Trophy className="h-3.5 w-3.5 text-[#F59E0B]" /> {row.mpWins}
+                      </span>
+                      <span className="flex items-center gap-0.5 text-[#0284C7]">
+                        <Crown className="h-3.5 w-3.5" /> {row.mpMatches}
+                      </span>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           )}
 
-          {/* ── TAB C: OFFLINE FREUNDE-SEED CHALLENGE (NO INTERNET NEEDED!) ── */}
           {subTab === 'seed' && (
-            <div className="space-y-2.5">
-              <p className="text-xs font-bold text-[#dbeafe]">
-                Kein Internet oder ohne Login? Gebt denselben Seed-Code ein — ihr bekommt{' '}
-                <span className="text-[#fde047]">exakt dieselben Mathe-Aufgaben</span> und vergleicht Kronen & Trefferquote!
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-[#475569]">
+                Spielt ohne Login mit demselben Seed-Code — ihr bekommt exakt dieselben 3 Orte und Mathe-Aufgaben.
               </p>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={seedCode}
                   onChange={(e) => setSeedCode(e.target.value.toUpperCase().slice(0, 14))}
-                  className="min-w-0 flex-1 rounded-xl border-2 border-[#60a5fa] bg-[#0b162d] px-3 py-2 font-mono text-sm font-extrabold uppercase text-white focus:border-[#fde047] focus:outline-none"
+                  className="min-w-0 flex-1 rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm font-extrabold uppercase text-[#0F172A] focus:border-[#1CB0F6] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -471,9 +433,9 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                     sfx.playMatrixLock();
                     onStartOfflineSeed(seedCode.trim() || 'KLAUSUR-42');
                   }}
-                  className="cr-btn-gold cr-stroke-sm rounded-xl px-4 py-2 font-display text-xs font-extrabold text-white"
+                  className="btn-3d btn-3d-amber rounded-xl px-4 py-2 font-display text-xs font-extrabold"
                 >
-                  Starten!
+                  Starten
                 </button>
               </div>
             </div>

@@ -92,53 +92,49 @@ export const FormulaSheetTab: React.FC = () => {
   const shown = filter === 'all' ? FORMULAS : FORMULAS.filter((f) => f.discipline === filter);
 
   return (
-    <div className="relative z-10 flex h-full flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
-      <div className="cr-panel rounded-2xl p-2.5">
-        <div className="flex items-center justify-between">
-          <span className="cr-stroke-sm flex items-center gap-1.5 font-display text-sm font-extrabold text-[#fde047]">
-            <BookOpen className="h-4 w-4" /> Formelsammlung
-          </span>
-          <div className="flex gap-1">
-            {(['all', 'linalg', 'analysis'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`rounded-xl px-2.5 py-0.5 font-display text-[10px] font-extrabold transition ${
-                  filter === f
-                    ? 'bg-[#2563eb] text-white shadow'
-                    : 'bg-[#0b162d] text-[#93c5fd]'
-                }`}
-              >
-                {f === 'all' ? 'Alle' : f === 'linalg' ? 'LinAlg' : 'Analysis'}
-              </button>
-            ))}
-          </div>
+    <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 py-3.5">
+      <div className="app-surface flex items-center justify-between rounded-2xl px-3.5 py-2.5">
+        <span className="flex items-center gap-1.5 font-display text-sm font-extrabold text-[#0F172A]">
+          <BookOpen className="h-4 w-4 text-[#9333EA]" /> Formelsammlung
+        </span>
+        <div className="flex gap-1">
+          {(['all', 'linalg', 'analysis'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`rounded-xl px-2.5 py-1 font-display text-[11px] font-extrabold transition ${
+                filter === f
+                  ? 'bg-[#1CB0F6] text-white shadow-sm'
+                  : 'bg-[#F1F5F9] text-[#64748B]'
+              }`}
+            >
+              {f === 'all' ? 'Alle' : f === 'linalg' ? 'LinAlg' : 'Analysis'}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="space-y-2 pb-2">
+      <div className="space-y-2.5 pb-2">
         {shown.map((card) => (
           <div
             key={card.title}
-            className={`cr-panel rounded-2xl border-2 p-2.5 text-white ${
-              card.discipline === 'linalg' ? 'border-[#60a5fa]/70' : 'border-[#fbbf24]/70'
-            }`}
+            className="app-surface rounded-2xl p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="cr-stroke-sm font-display text-xs font-extrabold">{card.title}</h3>
+              <h3 className="font-display text-xs font-extrabold text-[#0F172A]">{card.title}</h3>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white ${
-                  card.discipline === 'linalg' ? 'bg-[#2563eb]' : 'bg-[#d97706]'
+                className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-white ${
+                  card.discipline === 'linalg' ? 'bg-[#1CB0F6]' : 'bg-[#FF9600]'
                 }`}
               >
                 {card.discipline === 'linalg' ? 'LINALG 1' : 'ANALYSIS 1'}
               </span>
             </div>
-            <div className="my-2 flex items-center justify-center overflow-x-auto rounded-xl border border-[#93c5fd]/70 bg-white px-2.5 py-2 text-sm text-[#0f172a] shadow-inner">
+            <div className="my-2 flex items-center justify-center overflow-x-auto rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]">
               <KaTeXMath latex={card.latex} />
             </div>
-            <p className="text-[11px] font-bold leading-snug text-[#bfdbfe]">{card.tip}</p>
+            <p className="text-xs font-semibold leading-snug text-[#475569]">{card.tip}</p>
           </div>
         ))}
       </div>

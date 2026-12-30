@@ -870,8 +870,7 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
       <MultiplayerModal
         open={mpOpen}
         user={user}
-        profile={profile}
-        selectedArena={selectedArena}
+        playerLevel={profile.level}
         onClose={() => setMpOpen(false)}
         onStartLiveRoom={(room) => {
           setMpOpen(false);

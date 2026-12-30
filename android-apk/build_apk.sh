@@ -67,8 +67,8 @@ PY
   -A "$BUILD_DIR/assets" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 6 \
-  --version-name "5.0.0" \
+  --version-code 7 \
+  --version-name "6.0.0" \
   "$BUILD_DIR/compiled_res/res.zip"
 
 # 5. Compile Java sources -> .class (Java 11 bytecode for d8)

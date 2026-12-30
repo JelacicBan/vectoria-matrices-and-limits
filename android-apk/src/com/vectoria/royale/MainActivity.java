@@ -86,11 +86,14 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();
-        window.setStatusBarColor(Color.parseColor("#1a1008"));
-        window.setNavigationBarColor(Color.parseColor("#1a1008"));
+        window.setStatusBarColor(Color.parseColor("#FFFFFF"));
+        window.setNavigationBarColor(Color.parseColor("#FFFFFF"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#1a1008"));
+        webView.setBackgroundColor(Color.parseColor("#F7F9FC"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         CookieManager cookieManager = CookieManager.getInstance();
