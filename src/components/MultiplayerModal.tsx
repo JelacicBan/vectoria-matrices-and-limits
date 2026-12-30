@@ -15,7 +15,13 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { sfx } from '../audio/sfx';
-import { signInWithGoogle, signOutGoogle } from '../firebase/client';
+import {
+  PUBLIC_WEB_URL,
+  isNativeAndroidApk,
+  launchApkBrowserLogin,
+  signInWithGoogle,
+  signOutGoogle,
+} from '../firebase/client';
 import type { PlayerProfile } from '../game/clashDeck';
 import {
   createMultiplayerRoom,
@@ -54,6 +60,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [showBrowserSignInFallback, setShowBrowserSignInFallback] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -97,13 +104,29 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
 
   if (!open) return null;
 
+  const isNativeApk = isNativeAndroidApk();
   const isEmbedded = typeof window !== 'undefined' && window.self !== window.top;
-  const standaloneUrl = typeof window !== 'undefined' ? window.location.href : 'https://jelacicban.github.io/vectoria-matrices-and-limits/';
+  const standaloneUrl =
+    isNativeApk ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' ||
+        window.location.hostname.endsWith('.local')))
+      ? PUBLIC_WEB_URL
+      : typeof window !== 'undefined'
+        ? window.location.href
+        : PUBLIC_WEB_URL;
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
     setBusy(true);
     try {
+      if (isNativeApk) {
+        launchApkBrowserLogin();
+        setInfoMsg(
+          'Browser geöffnet! Melde dich dort mit Google an — danach springst du automatisch angemeldet zurück in die App.',
+        );
+        return;
+      }
       await signInWithGoogle();
       sfx.playConvergenceChime();
     } catch (err) {
@@ -256,6 +279,12 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {infoMsg && !user && (
+            <div className="mb-2.5 rounded-xl border border-[#93c5fd] bg-[#dbeafe] px-3 py-2 text-center text-xs font-bold text-[#1e3a8a]">
+              {infoMsg}
             </div>
           )}
 

@@ -13,8 +13,9 @@ OUT_APK="$ROOT_DIR/Vectoria-Royale.apk"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/res" "$BUILD_DIR/compiled_res" "$BUILD_DIR/gen" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$BUILD_DIR/assets/www"
 
-# 1. Copy built Vite web bundle into APK assets/www/
+# 1. Copy built Vite web bundle into APK assets/www/ (excluding any previously staged APK binary)
 cp -r "$ROOT_DIR/dist/." "$BUILD_DIR/assets/www/"
+rm -f "$BUILD_DIR/assets/www/Vectoria-Royale.apk"
 
 # 2. Generate crisp Royal Blue & Gold Shield Launcher Icons (mdpi..xxxhdpi) from hero_knight.webp
 python3 - <<'PY'
@@ -66,8 +67,8 @@ PY
   -A "$BUILD_DIR/assets" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 3 \
-  --version-name "3.0.0" \
+  --version-code 4 \
+  --version-name "3.1.0" \
   "$BUILD_DIR/compiled_res/res.zip"
 
 # 5. Compile Java sources -> .class (Java 11 bytecode for d8)

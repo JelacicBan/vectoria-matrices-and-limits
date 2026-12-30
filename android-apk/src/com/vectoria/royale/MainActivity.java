@@ -12,6 +12,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
 import android.view.Window;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -20,16 +21,49 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
 import java.util.HashMap;
 import java.util.Map;
 
 public class MainActivity extends Activity {
-    private static final String APP_HOST = "appassets.vectoria.local";
+    // Uses "localhost" (authorized Firebase Auth domain) while serving all assets offline via shouldInterceptRequest.
+    private static final String APP_HOST = "localhost";
     private WebView webView;
+    private boolean pageLoaded = false;
+    private String pendingAuthJson = null;
 
     private class NativeBridge {
+        @JavascriptInterface
+        public boolean isNativeApk() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openExternalUrl(String url) {
+            if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String consumePendingAuth() {
+            String data = pendingAuthJson;
+            pendingAuthJson = null;
+            return data != null ? data : "";
+        }
+
         @JavascriptInterface
         public void vibrate(int ms) {
             try {
@@ -59,6 +93,10 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(Color.parseColor("#1a1008"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -70,6 +108,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
         webView.addJavascriptInterface(new NativeBridge(), "VectoriaNative");
         webView.setWebChromeClient(new WebChromeClient());
@@ -104,15 +143,86 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (uri != null && !APP_HOST.equals(uri.getHost())) {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                    }
                     return true;
                 }
                 return false;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageLoaded = true;
+                dispatchPendingAuth();
+            }
         });
 
         setContentView(webView);
+        handleAuthIntent(getIntent());
         webView.loadUrl("https://" + APP_HOST + "/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null || !"vectoria".equals(data.getScheme()) || !"auth".equals(data.getHost())) {
+            return;
+        }
+        Map<String, String> params = new HashMap<>();
+        parseQueryParams(data.getEncodedQuery(), params);
+        parseQueryParams(data.getEncodedFragment(), params);
+
+        String idToken = params.get("id_token");
+        String accessToken = params.get("access_token");
+        if ((idToken == null || idToken.isEmpty()) && (accessToken == null || accessToken.isEmpty())) {
+            return;
+        }
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("idToken", idToken != null ? idToken : "");
+            obj.put("accessToken", accessToken != null ? accessToken : "");
+            pendingAuthJson = obj.toString();
+            dispatchPendingAuth();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void parseQueryParams(String raw, Map<String, String> out) {
+        if (raw == null || raw.isEmpty()) return;
+        String[] pairs = raw.split("&");
+        for (String pair : pairs) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) continue;
+            try {
+                String key = URLDecoder.decode(pair.substring(0, eq), "UTF-8");
+                String val = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                out.put(key, val);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void dispatchPendingAuth() {
+        if (!pageLoaded || webView == null || pendingAuthJson == null) return;
+        final String payload = pendingAuthJson;
+        runOnUiThread(() -> webView.evaluateJavascript(
+                "(function(p){ if (window.onVectoriaAuthCallback) { window.onVectoriaAuthCallback(p.idToken, p.accessToken); return true; } return false; })(" + payload + ");",
+                val -> {
+                    if ("true".equals(val)) {
+                        pendingAuthJson = null;
+                    }
+                }
+        ));
     }
 
     private String guessMimeType(String path) {

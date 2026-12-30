@@ -1,9 +1,13 @@
 declare global {
   interface Window {
     VectoriaNative?: {
+      isNativeApk?: () => boolean;
+      openExternalUrl?: (url: string) => void;
+      consumePendingAuth?: () => string;
       vibrate?: (ms: number) => void;
     };
     onVectoriaBack?: () => boolean;
+    onVectoriaAuthCallback?: (idToken: string, accessToken: string) => void;
   }
 }
 

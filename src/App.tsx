@@ -3,7 +3,12 @@ import type { User } from 'firebase/auth';
 import { sfx } from './audio/sfx';
 import { ClashBattle, type BattleResultPayload } from './components/ClashBattle';
 import { ClashHome } from './components/ClashHome';
-import { subscribeAuth } from './firebase/client';
+import {
+  isNativeAndroidApk,
+  signInWithGoogleForApkBridge,
+  signInWithGoogleTokens,
+  subscribeAuth,
+} from './firebase/client';
 import {
   ARENAS,
   loadPlayerProfile,
@@ -20,8 +25,89 @@ import {
 } from './game/spacedRepetition';
 import type { TaskTopic } from './math/taskGenerator';
 
+function ApkBrowserLoginBridge() {
+  const [status, setStatus] = useState<'idle' | 'signing_in' | 'ready' | 'error'>('idle');
+  const [deepLink, setDeepLink] = useState<string | null>(null);
+  const [playerName, setPlayerName] = useState('');
+  const [errMsg, setErrMsg] = useState('');
+
+  const handleBridgeSignIn = async () => {
+    setStatus('signing_in');
+    setErrMsg('');
+    try {
+      const { idToken, accessToken, displayName } = await signInWithGoogleForApkBridge();
+      if (!idToken && !accessToken) {
+        throw new Error('Kein Google-Token erhalten. Bitte erneut versuchen.');
+      }
+      const params = new URLSearchParams();
+      if (idToken) params.set('id_token', idToken);
+      if (accessToken) params.set('access_token', accessToken);
+      const url = `vectoria://auth#${params.toString()}`;
+      setPlayerName(displayName);
+      setDeepLink(url);
+      setStatus('ready');
+      window.location.href = url;
+    } catch (err) {
+      setStatus('error');
+      setErrMsg(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.');
+    }
+  };
+
+  return (
+    <div className="flex h-[100dvh] w-full items-center justify-center bg-gradient-to-b from-[#1e3a8a] via-[#172554] to-[#1a1008] p-4 text-[#2b1a0c]">
+      <div className="w-full max-w-[380px] rounded-3xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f2dcb0] p-6 text-center shadow-2xl">
+        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#fde047] bg-[#2563eb] text-3xl text-white shadow-lg">
+          ⚔️
+        </div>
+        <h1 className="font-display text-xl font-extrabold text-[#1e3a8a]">
+          VECTORIA App-Login
+        </h1>
+        <p className="mt-1.5 text-xs font-bold text-[#5c3c1b]">
+          Melde dich hier sicher in Chrome mit Google an — danach springst du sofort angemeldet zurück in die VECTORIA Android-App!
+        </p>
+
+        {status === 'ready' && deepLink ? (
+          <div className="mt-5 space-y-3">
+            <div className="rounded-xl border border-[#86efac] bg-[#dcfce7] px-3 py-2 text-xs font-extrabold text-[#166534]">
+              🟢 Hallo {playerName}! Anmeldung erfolgreich.
+            </div>
+            <a
+              href={deepLink}
+              className="block w-full rounded-2xl border-2 border-[#86efac] border-b-4 border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] py-3 font-display text-sm font-extrabold text-white shadow-lg"
+            >
+              🚀 Zurück zur VECTORIA-App
+            </a>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-3">
+            {errMsg && (
+              <div className="rounded-xl border border-[#ef4444] bg-[#fee2e2] px-3 py-2 text-xs font-bold text-[#991b1b]">
+                {errMsg}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={status === 'signing_in'}
+              onClick={handleBridgeSignIn}
+              className="w-full rounded-2xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] py-3.5 font-display text-sm font-extrabold text-white shadow-lg disabled:opacity-60"
+            >
+              {status === 'signing_in' ? 'Anmeldung läuft...' : '🔐 Mit Google anmelden'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function App() {
+  const isApkBridgeRoute =
+    typeof window !== 'undefined' &&
+    !isNativeAndroidApk() &&
+    new URLSearchParams(window.location.search).get('apk_login') === '1';
+
   const [user, setUser] = useState<User | null>(null);
+  const [authToast, setAuthToast] = useState<string | null>(null);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadPlayerProfile());
   const [missedTopics, setMissedTopics] = useState<MissedTopicRecord[]>(() => loadMissedTopics());
   const [mode, setMode] = useState<'home' | 'battle'>('home');
@@ -37,18 +123,58 @@ export function App() {
     return subscribeAuth((u) => setUser(u));
   }, []);
 
+  // Native Android APK deep-link token handoff (vectoria://auth#id_token=...)
+  useEffect(() => {
+    if (!isNativeAndroidApk()) return;
+
+    const completeNativeSignIn = (idToken: string, accessToken: string) => {
+      signInWithGoogleTokens(idToken, accessToken)
+        .then((signedInUser) => {
+          if (signedInUser) {
+            sfx.playConvergenceChime();
+            ensureLeaderboardProfile().catch(() => {});
+            setAuthToast(`🟢 Online als ${signedInUser.displayName || 'Held'}!`);
+            window.setTimeout(() => setAuthToast(null), 3200);
+          }
+        })
+        .catch(() => {
+          setAuthToast('⚠️ App-Anmeldung konnte nicht abgeschlossen werden. Bitte erneut versuchen.');
+          window.setTimeout(() => setAuthToast(null), 4000);
+        });
+    };
+
+    window.onVectoriaAuthCallback = completeNativeSignIn;
+
+    try {
+      const pendingRaw = window.VectoriaNative?.consumePendingAuth?.();
+      if (pendingRaw) {
+        const parsed = JSON.parse(pendingRaw) as { idToken?: string; accessToken?: string };
+        if (parsed.idToken || parsed.accessToken) {
+          completeNativeSignIn(parsed.idToken || '', parsed.accessToken || '');
+        }
+      }
+    } catch {
+      // Ignore malformed pending payload
+    }
+
+    return () => {
+      window.onVectoriaAuthCallback = undefined;
+    };
+  }, []);
+
   useEffect(() => {
     sfx.enabled = audioOn;
   }, [audioOn]);
 
   useEffect(() => {
+    if (isApkBridgeRoute) return;
     if (musicOn && audioOn) {
       sfx.startMusic();
     } else {
       sfx.stopMusic();
     }
     return () => sfx.stopMusic();
-  }, [musicOn, audioOn]);
+  }, [musicOn, audioOn, isApkBridgeRoute]);
 
   const handleUpdateProfile = useCallback(
     (updater: (prev: PlayerProfile) => PlayerProfile) => {
@@ -139,10 +265,19 @@ export function App() {
     [handleUpdateProfile, user],
   );
 
+  if (isApkBridgeRoute) {
+    return <ApkBrowserLoginBridge />;
+  }
+
   const weakestTopic = pickWeakestTopic(missedTopics);
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#1a1008]">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1008]">
+      {authToast && (
+        <div className="pointer-events-none fixed left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border-2 border-[#fde047] bg-[#1e3a8a]/95 px-4 py-1.5 font-display text-xs font-extrabold text-white shadow-xl">
+          {authToast}
+        </div>
+      )}
       {mode === 'home' ? (
         <ClashHome
           user={user}
