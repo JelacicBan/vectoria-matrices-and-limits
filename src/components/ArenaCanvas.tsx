@@ -25,6 +25,28 @@ interface ArenaCanvasProps {
   onSelectLane: (lane: LaneSide) => void;
 }
 
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  gravity: number;
+  shape: 'circle' | 'spark' | 'smoke' | 'ring';
+}
+
+interface SlashArc {
+  x: number;
+  y: number;
+  dir: number; // -1 upward (player), +1 downward (enemy)
+  color: string;
+  t: number;
+  radius: number;
+}
+
 const PRELOAD_PATHS = [
   './art/arena_topdown.jpg',
   './art/tower_blue.webp',
@@ -71,6 +93,14 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function getTowerCoords(slot: TowerSlot, side: 'enemy' | 'player'): { xPct: number; yPct: number } {
+  const isKing = slot === 'king';
+  const xPct = isKing ? 50 : slot === 'left' ? 26 : 74;
+  // Precisely anchored to the painted stone pads of arena_topdown.jpg!
+  const yPct = side === 'enemy' ? (isKing ? 16.5 : 30.5) : isKing ? 83.5 : 70.5;
+  return { xPct, yPct };
+}
+
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   simRef,
   selectedLaneRef,
@@ -93,106 +123,195 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     let rafId = 0;
     let lastNow = performance.now();
 
+    // Rich 60 FPS visual state (particles, slashes, drop-in timers, camera shake)
+    const particles: Particle[] = [];
+    const slashes: SlashArc[] = [];
+    const unitSpawnTime = new Map<number, number>();
+    const unitPrevAttack = new Map<number, number>();
+    const unitPrevHp = new Map<number, number>();
+    const towerPrevHp = new Map<string, number>();
+    let cameraShake = 0;
+    let dustTick = 0;
+
+    // Ambient floating golden sunlight motes
+    const motes = Array.from({ length: 14 }, (_, i) => ({
+      x: ((i * 73) % 100) / 100,
+      y: ((i * 41) % 100) / 100,
+      speed: 0.008 + (i % 4) * 0.004,
+      phase: i * 1.1,
+      r: 1.4 + (i % 3) * 0.7,
+    }));
+
+    const spawnBurstParticles = (
+      x: number,
+      y: number,
+      count: number,
+      colors: string[],
+      speedMin: number,
+      speedMax: number,
+      gravity = 160,
+      shape: Particle['shape'] = 'spark',
+    ) => {
+      for (let i = 0; i < count; i += 1) {
+        if (particles.length > 220) particles.shift();
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const spd = speedMin + Math.random() * (speedMax - speedMin);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - (gravity > 0 ? 35 : 0),
+          size: shape === 'smoke' ? 7 + Math.random() * 8 : 2.5 + Math.random() * 3.5,
+          color: colors[i % colors.length],
+          life: 0,
+          maxLife: shape === 'smoke' ? 0.65 + Math.random() * 0.35 : 0.32 + Math.random() * 0.28,
+          gravity,
+          shape,
+        });
+      }
+    };
+
     const drawTower = (
       t: TowerState,
       side: 'enemy' | 'player',
       w: number,
       h: number,
+      now: number,
     ) => {
       const isKing = t.slot === 'king';
-      const xPct = isKing ? 50 : t.slot === 'left' ? 25 : 75;
-      const yPct =
-        side === 'enemy' ? (isKing ? 14 : 27) : isKing ? 88.5 : 74.5;
+      const { xPct, yPct } = getTowerCoords(t.slot, side);
       const cx = (xPct / 100) * w;
       const cy = (yPct / 100) * h;
-      const size = Math.min(w, h) * (isKing ? 0.19 : 0.155);
+      const size = Math.min(w, h) * (isKing ? 0.195 : 0.16);
+
+      // Detect damage & destruction for juicy sparks & explosions!
+      const key = `${side}_${t.slot}`;
+      const prev = towerPrevHp.get(key);
+      if (prev !== undefined && t.hp < prev) {
+        if (t.hp <= 0 && prev > 0) {
+          cameraShake = Math.max(cameraShake, 12);
+          spawnBurstParticles(cx, cy, 24, ['#facc15', '#fb923c', '#ef4444', '#e2e8f0'], 65, 220, 260, 'spark');
+          spawnBurstParticles(cx, cy, 10, ['rgba(71,85,105,0.75)', 'rgba(148,163,184,0.6)'], 20, 75, -45, 'smoke');
+        } else {
+          cameraShake = Math.max(cameraShake, 3.2);
+          spawnBurstParticles(cx, cy - size * 0.1, 6, ['#fef08a', '#fb923c', '#ffffff'], 45, 115, 150, 'spark');
+        }
+      }
+      towerPrevHp.set(key, t.hp);
 
       if (t.hp <= 0) {
-        // Smoking rubble pad
+        // Scorched rubble pad with gentle rising smoke
         ctx.save();
-        ctx.fillStyle = 'rgba(30, 24, 20, 0.65)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
         ctx.beginPath();
-        ctx.ellipse(cx, cy + size * 0.15, size * 0.48, size * 0.28, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy + size * 0.14, size * 0.44, size * 0.24, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(120, 100, 80, 0.6)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Ambient rising smoke puff
+        if (Math.random() < 0.08) {
+          spawnBurstParticles(cx + (Math.random() - 0.5) * 14, cy, 1, ['rgba(100,116,139,0.45)'], 4, 14, -32, 'smoke');
+        }
         ctx.restore();
         return;
       }
 
-      // Soft 2.5D isometric cast shadow
+      const recoil = t.hitFlash > 0.05 ? Math.sin(now * 0.09) * 3 * t.hitFlash : 0;
+
       ctx.save();
-      ctx.fillStyle = 'rgba(15, 23, 15, 0.42)';
+      // Ground cast shadow
+      ctx.fillStyle = 'rgba(10, 18, 14, 0.44)';
       ctx.beginPath();
-      ctx.ellipse(cx, cy + size * 0.4, size * 0.46, size * 0.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + size * 0.37, size * 0.46, size * 0.19, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Draw illustrated 2.5D castle tower sprite
+      // Draw 2.5D illustrated castle tower sprite
       const sprite = getLoadedImage(side === 'enemy' ? './art/tower_red.webp' : './art/tower_blue.webp');
+      const squashX = 1 + t.hitFlash * 0.08;
+      const squashY = 1 - t.hitFlash * 0.06;
+      ctx.translate(cx + recoil, cy);
+      ctx.scale(squashX, squashY);
+
       if (sprite) {
         const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
-        const drawH = size * 1.15;
+        const drawH = size * 1.18;
         const drawW = drawH * aspect;
         if (t.hitFlash > 0.05) {
-          ctx.filter = `brightness(${1 + t.hitFlash * 1.3})`;
+          ctx.filter = `brightness(${1 + t.hitFlash * 1.4})`;
         }
-        ctx.drawImage(sprite, cx - drawW / 2, cy - drawH * 0.56, drawW, drawH);
+        ctx.drawImage(sprite, -drawW / 2, -drawH * 0.58, drawW, drawH);
         ctx.filter = 'none';
       } else {
         ctx.fillStyle = side === 'enemy' ? '#dc2626' : '#2563eb';
-        drawRoundedRect(ctx, cx - size * 0.35, cy - size * 0.35, size * 0.7, size * 0.7, 10);
+        drawRoundedRect(ctx, -size * 0.35, -size * 0.35, size * 0.7, size * 0.7, 10);
         ctx.fill();
       }
+      ctx.restore();
 
-      // Emerald shield aura ring if shielded
+      // Shimmering Emerald Shield Dome when shielded
       if (t.shield > 0) {
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+        ctx.save();
+        const pulse = 0.65 + Math.sin(now * 0.008) * 0.25;
+        ctx.strokeStyle = `rgba(74, 222, 128, ${pulse})`;
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse * 0.14})`;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.ellipse(cx, cy + size * 0.12, size * 0.52, size * 0.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy + size * 0.04, size * 0.52, size * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
+        ctx.restore();
       }
 
-      // Crisp floating Clash Royale HP Bar
-      const barW = Math.max(52, size * 0.82);
-      const barH = 8;
+      // Glossy Clash Royale Tower HP Bar
+      const barW = Math.max(54, size * 0.82);
+      const barH = 9;
       const barX = cx - barW / 2;
-      const barY = side === 'enemy' ? cy - size * 0.66 : cy + size * 0.45;
+      const barY = side === 'enemy' ? cy - size * 0.66 : cy + size * 0.43;
       const pct = Math.max(0, Math.min(1, t.hp / Math.max(1, t.maxHp)));
 
-      ctx.fillStyle = '#1a1008';
-      drawRoundedRect(ctx, barX - 1.5, barY - 1.5, barW + 3, barH + 3, 5);
+      ctx.save();
+      ctx.fillStyle = 'rgba(9, 17, 36, 0.92)';
+      drawRoundedRect(ctx, barX - 2, barY - 2, barW + 4, barH + 4, 5);
       ctx.fill();
 
-      const grad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+      const grad = ctx.createLinearGradient(barX, barY, barX, barY + barH);
       if (side === 'enemy') {
-        grad.addColorStop(0, '#dc2626');
-        grad.addColorStop(1, '#f97316');
+        grad.addColorStop(0, '#fb7185');
+        grad.addColorStop(0.45, '#ef4444');
+        grad.addColorStop(1, '#991b1b');
       } else {
-        grad.addColorStop(0, '#16a34a');
-        grad.addColorStop(1, '#4ade80');
+        grad.addColorStop(0, '#60a5fa');
+        grad.addColorStop(0.45, '#2563eb');
+        grad.addColorStop(1, '#1e3a8a');
       }
       ctx.fillStyle = grad;
-      drawRoundedRect(ctx, barX, barY, Math.max(3, barW * pct), barH, 4);
+      drawRoundedRect(ctx, barX, barY, Math.max(4, barW * pct), barH, 3.5);
       ctx.fill();
 
-      // Numeric HP label
+      // Gloss highlight stripe on HP bar
+      ctx.fillStyle = 'rgba(255,255,255,0.32)';
+      drawRoundedRect(ctx, barX + 1, barY + 1, Math.max(2, barW * pct - 2), 2.5, 2);
+      ctx.fill();
+
+      // Crisp outlined HP number
       ctx.font = '800 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#1a1008';
-      const hpText = t.shield > 0 ? `${t.hp} (+${t.shield})` : `${t.hp}`;
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#091124';
+      const hpText = t.shield > 0 ? `${t.hp}+${t.shield}` : `${t.hp}`;
       ctx.strokeText(hpText, cx, barY + barH + 10);
-      ctx.fillStyle = t.shield > 0 ? '#86efac' : '#fff8dc';
+      ctx.fillStyle = t.shield > 0 ? '#86efac' : '#ffffff';
       ctx.fillText(hpText, cx, barY + barH + 10);
-
       ctx.restore();
     };
 
     const render = (now: number) => {
-      const dt = Math.min(48, now - lastNow);
+      const dtMs = Math.min(48, now - lastNow);
+      const dt = dtMs / 1000;
       lastNow = now;
+      dustTick += dt;
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
@@ -211,7 +330,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const sim = simRef.current;
         const pickedLane = selectedLaneRef.current;
 
-        // 1. Full-Bleed 2.5D Top-Down Clash Royale Arena Map (object-fit: cover)
+        // Apply decaying camera shake!
+        if (cameraShake > 0.1) {
+          const sx = (Math.random() - 0.5) * cameraShake * 1.4;
+          const sy = (Math.random() - 0.5) * cameraShake * 1.4;
+          ctx.translate(sx, sy);
+          cameraShake *= Math.pow(0.04, dt);
+        } else {
+          cameraShake = 0;
+        }
+
+        // 1. Full-Bleed 2.5D Top-Down Clash Royale Arena Map
         const mapImg = getLoadedImage('./art/arena_topdown.jpg');
         if (mapImg) {
           const imgRatio = mapImg.naturalWidth / mapImg.naturalHeight;
@@ -233,96 +362,233 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.fillRect(0, 0, w, h);
         }
 
-        // 2. Subtle Golden Highlight on Selected Target Bridge Lane
-        const laneCenterX = pickedLane === 'left' ? w * 0.25 : w * 0.75;
-        const pulse = 0.14 + Math.sin(now * 0.006) * 0.05;
+        // 2. Animated Shimmering River Ripples (yPct ~ 50.5%) so the arena breathes!
         ctx.save();
-        ctx.strokeStyle = `rgba(253, 224, 71, ${0.55 + pulse})`;
-        ctx.fillStyle = `rgba(253, 224, 71, ${pulse * 0.65})`;
-        ctx.lineWidth = 2.5;
-        drawRoundedRect(ctx, laneCenterX - w * 0.16, h * 0.19, w * 0.32, h * 0.62, 18);
-        ctx.fill();
-        ctx.stroke();
-
-        // Small crisp "◀ SPUR" / "SPUR ▶" bridge marker right below river (never overlaps towers!)
-        const pillW = 62;
-        const pillH = 16;
-        const pillX = laneCenterX - pillW / 2;
-        const pillY = h * 0.545;
-        ctx.fillStyle = 'rgba(30, 18, 10, 0.85)';
-        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
-        ctx.fill();
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.font = '800 9px "JetBrains Mono", monospace';
-        ctx.fillStyle = '#fef08a';
-        ctx.textAlign = 'center';
-        ctx.fillText(pickedLane === 'left' ? '◀ SPUR' : 'SPUR ▶', laneCenterX, pillY + 11);
+        const riverY = h * 0.506;
+        for (let i = 0; i < 9; i += 1) {
+          const rx = ((now * 0.022 + i * 68) % (w + 40)) - 20;
+          const ry = riverY + Math.sin(now * 0.004 + i) * 5;
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.36)';
+          drawRoundedRect(ctx, rx, ry, 18 + (i % 3) * 7, 2.6, 2);
+          ctx.fill();
+        }
         ctx.restore();
 
-        // 3. Draw Enemy Towers (Top)
+        // 3. Tasteful Animated Golden Bridge Indicator (NO ugly yellow wireframe box!)
+        const bridgeX = pickedLane === 'left' ? w * 0.26 : w * 0.74;
+        const bridgeY = h * 0.505;
+        const bob = Math.sin(now * 0.0075) * 4;
+        ctx.save();
+        // Soft radial warm glow on the active wooden bridge
+        const bGlow = ctx.createRadialGradient(bridgeX, bridgeY, 4, bridgeX, bridgeY, 42);
+        bGlow.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        bGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = bGlow;
+        ctx.beginPath();
+        ctx.arc(bridgeX, bridgeY, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp bouncy golden chevron pointing upward over the selected bridge
+        ctx.translate(bridgeX, bridgeY + 14 + bob);
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(10, 2);
+        ctx.lineTo(4, 2);
+        ctx.lineTo(4, 8);
+        ctx.lineTo(-4, 8);
+        ctx.lineTo(-4, 2);
+        ctx.lineTo(-10, 2);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+
+        // 4. Draw Enemy Towers (Top)
         (['king', 'left', 'right'] as TowerSlot[]).forEach((s) =>
-          drawTower(sim.enemyTowers[s], 'enemy', w, h),
+          drawTower(sim.enemyTowers[s], 'enemy', w, h, now),
         );
 
-        // 4. Draw Marching 2.5D Troops sorted by Y (proper isometric overlap!)
+        // 5. Draw Marching 2.5D Troops (Y-sorted + Drop-In Slam + Squash/Stretch + Slash Arcs!)
+        const activeIds = new Set<number>();
         const sortedUnits = [...sim.units].sort((a, b) => a.y - b.y);
         for (const u of sortedUnits) {
-          const ux = (u.lane === 'left' ? 0.25 : 0.75) * w;
+          activeIds.add(u.id);
+          const ux = (u.lane === 'left' ? 0.26 : 0.74) * w;
           const uy = (u.y / 100) * h;
           const isFlying = u.artPath.includes('dragon') || u.artPath.includes('phoenix');
-          const baseSize = Math.min(w, h) * (u.counterClass === 'tank' ? 0.14 : 0.12);
+          const baseSize = Math.min(w, h) * (u.counterClass === 'tank' ? 0.145 : 0.125);
 
-          // Walking bounce + attack lunge!
-          const bounce = isFlying
-            ? Math.sin(now * 0.009 + u.id) * 5 + 8
-            : Math.abs(Math.sin(u.walkPhase)) * 5.5;
-          const tilt = isFlying ? Math.sin(now * 0.006 + u.id) * 0.06 : Math.sin(u.walkPhase) * 0.09;
-          const lungeY = (u.side === 'player' ? -1 : 1) * u.attackAnim * 10;
+          // Spawn Drop-In Slam detection!
+          let spawnAt = unitSpawnTime.get(u.id);
+          if (spawnAt === undefined) {
+            spawnAt = now;
+            unitSpawnTime.set(u.id, spawnAt);
+            spawnBurstParticles(
+              ux,
+              uy + 6,
+              12,
+              u.side === 'enemy' ? ['#f87171', '#fb923c', '#fef08a'] : ['#38bdf8', '#fef08a', '#ffffff'],
+              35,
+              110,
+              90,
+              'spark',
+            );
+            burstsRef.current.push({
+              xPct: u.lane === 'left' ? 26 : 74,
+              yPct: u.y,
+              color: u.side === 'enemy' ? '#ef4444' : u.isSuper ? '#fde047' : '#38bdf8',
+              t: 0,
+              duration: 340,
+            });
+          }
+          const age = Math.max(0, (now - spawnAt) / 1000);
+          let dropY = 0;
+          let spawnScaleX = 1;
+          let spawnScaleY = 1;
+          if (age < 0.28) {
+            const p = age / 0.28;
+            if (p < 0.55) {
+              const dp = p / 0.55;
+              dropY = (1 - dp * dp) * 42;
+              spawnScaleX = 0.85 + dp * 0.15;
+              spawnScaleY = 1.2 - dp * 0.2;
+            } else {
+              // Juicy landing squash rebound!
+              const sp = (p - 0.55) / 0.45;
+              const squash = Math.sin(sp * Math.PI) * 0.24;
+              spawnScaleX = 1 + squash;
+              spawnScaleY = 1 - squash * 0.85;
+            }
+          }
+
+          // Detect melee attack peak -> emit crescent weapon slash arc + sparks!
+          const prevAtk = unitPrevAttack.get(u.id) ?? 0;
+          if (u.attackAnim > 0.72 && prevAtk <= 0.72) {
+            const dir = u.side === 'player' ? -1 : 1;
+            slashes.push({
+              x: ux,
+              y: uy + dir * (baseSize * 0.45),
+              dir,
+              color: u.isSuper ? '#fde047' : u.side === 'enemy' ? '#fb7185' : '#38bdf8',
+              t: 0,
+              radius: baseSize * 0.55,
+            });
+            spawnBurstParticles(
+              ux,
+              uy + dir * (baseSize * 0.5),
+              7,
+              u.isSuper ? ['#fef08a', '#f59e0b', '#ffffff'] : ['#ffffff', '#38bdf8', '#fde047'],
+              40,
+              120,
+              120,
+              'spark',
+            );
+          }
+          unitPrevAttack.set(u.id, u.attackAnim);
+
+          // Detect unit hit -> quick spark burst
+          const prevHp = unitPrevHp.get(u.id);
+          const gotHit = prevHp !== undefined && u.hp < prevHp;
+          if (gotHit) {
+            spawnBurstParticles(ux, uy - 6, 5, ['#fef08a', '#fb7185', '#ffffff'], 30, 90, 140, 'spark');
+          }
+          unitPrevHp.set(u.id, u.hp);
+
+          // Subtle walking dust puffs or flying embers
+          if (dustTick > 0.16 && u.attackAnim < 0.15) {
+            if (isFlying) {
+              particles.push({
+                x: ux + (Math.random() - 0.5) * 10,
+                y: uy - 6,
+                vx: (Math.random() - 0.5) * 14,
+                vy: 18 + Math.random() * 14,
+                size: 3,
+                color: u.artPath.includes('phoenix') ? '#fb923c' : '#38bdf8',
+                life: 0,
+                maxLife: 0.35,
+                gravity: -20,
+                shape: 'circle',
+              });
+            } else if (Math.random() < 0.32) {
+              particles.push({
+                x: ux + (Math.random() - 0.5) * 12,
+                y: uy + baseSize * 0.25,
+                vx: (Math.random() - 0.5) * 12,
+                vy: (u.side === 'player' ? 14 : -14),
+                size: 4.5,
+                color: 'rgba(235, 224, 195, 0.52)',
+                life: 0,
+                maxLife: 0.34,
+                gravity: -10,
+                shape: 'smoke',
+              });
+            }
+          }
+
+          // Expressive walking squash-and-stretch + bounce + attack lunge
+          const stepSin = Math.sin(u.walkPhase);
+          const stepBounce = isFlying
+            ? Math.sin(now * 0.0085 + u.id) * 6 + 10
+            : Math.abs(stepSin) * 6.5;
+          const walkSquashX = isFlying ? 1 : 1 + Math.cos(u.walkPhase * 2) * 0.06;
+          const walkSquashY = isFlying ? 1 : 1 - Math.cos(u.walkPhase * 2) * 0.06;
+          const tilt = isFlying
+            ? Math.sin(now * 0.006 + u.id) * 0.09
+            : stepSin * 0.11;
+          const lungeY = (u.side === 'player' ? -1 : 1) * Math.sin(u.attackAnim * Math.PI) * 14;
 
           ctx.save();
-          // Ground shadow (smaller when flying high!)
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+          // Ground shadow (scales smoothly with altitude!)
+          const shadowScale = Math.max(0.45, 1 - (stepBounce + dropY) * 0.012);
+          ctx.fillStyle = 'rgba(8, 16, 12, 0.42)';
           ctx.beginPath();
           ctx.ellipse(
             ux,
             uy + baseSize * 0.28,
-            baseSize * (isFlying ? 0.3 : 0.42),
-            baseSize * (isFlying ? 0.12 : 0.17),
+            baseSize * (isFlying ? 0.3 : 0.42) * shadowScale,
+            baseSize * (isFlying ? 0.12 : 0.17) * shadowScale,
             0,
             0,
             Math.PI * 2,
           );
           ctx.fill();
 
-          // Team ring on the ground
+          // Crisp team ownership ring on the ground
           ctx.strokeStyle =
             u.side === 'enemy'
-              ? '#ef4444'
+              ? 'rgba(239, 68, 68, 0.92)'
               : u.isPartner
-                ? '#2dd4bf'
+                ? 'rgba(45, 212, 191, 0.95)'
                 : u.isSuper
-                  ? '#facc15'
-                  : '#38bdf8';
+                  ? 'rgba(250, 204, 21, 0.98)'
+                  : 'rgba(56, 189, 248, 0.92)';
           ctx.lineWidth = u.isSuper ? 3 : 2;
           ctx.beginPath();
-          ctx.ellipse(ux, uy + baseSize * 0.25, baseSize * 0.44, baseSize * 0.18, 0, 0, Math.PI * 2);
+          ctx.ellipse(ux, uy + baseSize * 0.24, baseSize * 0.43, baseSize * 0.17, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Animated 2.5D illustrated troop sprite
+          // Draw animated 2.5D troop sprite
           const sprite = getLoadedImage(u.artPath);
-          ctx.translate(ux, uy - bounce + lungeY);
+          ctx.translate(ux, uy - stepBounce - dropY + lungeY);
           ctx.rotate(tilt);
+          ctx.scale(spawnScaleX * walkSquashX, spawnScaleY * walkSquashY);
           if (sprite) {
             const asp = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
-            const dh = baseSize * 1.12;
+            const dh = baseSize * 1.15;
             const dw = dh * asp;
             if (u.isSuper) {
               ctx.shadowColor = '#facc15';
-              ctx.shadowBlur = 14;
+              ctx.shadowBlur = 16;
+            }
+            if (gotHit) {
+              ctx.filter = 'brightness(2.0)';
             }
             ctx.drawImage(sprite, -dw / 2, -dh * 0.68, dw, dh);
+            ctx.filter = 'none';
             ctx.shadowBlur = 0;
           } else {
             ctx.fillStyle = u.side === 'player' ? '#2563eb' : '#dc2626';
@@ -332,60 +598,113 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           ctx.restore();
 
-          // Unit HP Bar + tiny Counter Icon right above troop
+          // Sleek Mini HP Bar + Counter Icon right above troop
           const hpBarW = 36;
-          const hpBarH = 5;
+          const hpBarH = 5.5;
           const bx = ux - hpBarW / 2;
-          const by = uy - bounce - baseSize * 0.85;
+          const by = uy - stepBounce - dropY - baseSize * 0.88;
           const pct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
 
           ctx.save();
-          ctx.fillStyle = '#140c06';
-          drawRoundedRect(ctx, bx - 1, by - 1, hpBarW + 2, hpBarH + 2, 3);
+          ctx.fillStyle = '#091124';
+          drawRoundedRect(ctx, bx - 1.5, by - 1.5, hpBarW + 3, hpBarH + 3, 3);
           ctx.fill();
           ctx.fillStyle =
-            u.side === 'enemy' ? '#ef4444' : u.isPartner ? '#2dd4bf' : '#4ade80';
+            u.side === 'enemy' ? '#ef4444' : u.isPartner ? '#2dd4bf' : '#38bdf8';
           drawRoundedRect(ctx, bx, by, Math.max(2, hpBarW * pct), hpBarH, 2.5);
           ctx.fill();
 
-          // Tiny Counter Class tag (so player immediately sees 🛡️ TANK / 🗡️ BRECH / 🔥 FLÄCH!)
           const cInfo = COUNTER_INFO[u.counterClass];
-          ctx.font = '700 9px sans-serif';
+          ctx.font = '700 9.5px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(cInfo.emoji, bx - 7, by + 5.5);
+          ctx.fillText(cInfo.emoji, bx - 7.5, by + 6);
           ctx.restore();
         }
+        if (dustTick > 0.16) dustTick = 0;
 
-        // 5. Draw Player Towers (Bottom, in front of units at lower Y)
+        // Clean up dead unit maps & spawn death puff!
+        for (const id of Array.from(unitSpawnTime.keys())) {
+          if (!activeIds.has(id)) {
+            unitSpawnTime.delete(id);
+            unitPrevAttack.delete(id);
+            unitPrevHp.delete(id);
+          }
+        }
+
+        // 6. Draw Player Towers (Bottom, in front of units)
         (['left', 'right', 'king'] as TowerSlot[]).forEach((s) =>
-          drawTower(sim.playerTowers[s], 'player', w, h),
+          drawTower(sim.playerTowers[s], 'player', w, h, now),
         );
 
-        // 6. Flying Tower Arrows & Spell Projectiles
+        // 7. Glowing Comet Tower Arrows & Spell Projectiles (multi-segment glowing tails!)
         for (const p of sim.projectiles) {
-          const px = ((p.fromX + (p.toX - p.fromX) * p.progress) / 100) * w;
-          const arc = Math.sin(p.progress * Math.PI) * 26;
-          const py = ((p.fromY + (p.toY - p.fromY) * p.progress) / 100) * h - arc;
+          const calcPos = (prog: number) => ({
+            x: ((p.fromX + (p.toX - p.fromX) * prog) / 100) * w,
+            y: ((p.fromY + (p.toY - p.fromY) * prog) / 100) * h - Math.sin(prog * Math.PI) * 32,
+          });
+          const head = calcPos(p.progress);
+          const tail = calcPos(Math.max(0, p.progress - 0.18));
+
           ctx.save();
+          const trailGrad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+          trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+          trailGrad.addColorStop(1, p.color);
+          ctx.strokeStyle = trailGrad;
+          ctx.lineWidth = p.size * 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tail.x, tail.y);
+          ctx.lineTo(head.x, head.y);
+          ctx.stroke();
+
           ctx.fillStyle = p.color;
           ctx.shadowColor = p.color;
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = 14;
           ctx.beginPath();
-          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.arc(head.x, head.y, p.size * 1.05, 0, Math.PI * 2);
           ctx.fill();
+
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(px, py, p.size * 0.45, 0, Math.PI * 2);
+          ctx.arc(head.x, head.y, p.size * 0.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        // 7. Piercing Lane Lasers & Spell Beams
+        // 8. Glowing Melee Weapon Slash Arcs
+        for (let i = slashes.length - 1; i >= 0; i -= 1) {
+          const sl = slashes[i];
+          sl.t += dt / 0.22;
+          if (sl.t >= 1) {
+            slashes.splice(i, 1);
+            continue;
+          }
+          const alpha = 1 - sl.t;
+          ctx.save();
+          ctx.translate(sl.x, sl.y);
+          ctx.strokeStyle = sl.color;
+          ctx.shadowColor = sl.color;
+          ctx.shadowBlur = 12;
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 4.5 * alpha;
+          ctx.lineCap = 'round';
+          const baseAng = sl.dir < 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+          const sweep = 0.75 + sl.t * 0.65;
+          ctx.beginPath();
+          ctx.arc(0, 0, sl.radius * (0.85 + sl.t * 0.25), baseAng - sweep, baseAng + sweep);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 9. Piercing Lane Lasers & Ultimate Beams (with camera shake!)
         const nextBeams: CanvasBeamFx[] = [];
         for (const b of beamsRef.current) {
-          b.t += dt / b.duration;
+          if (b.t === 0) {
+            cameraShake = Math.max(cameraShake, b.kind === 'ult' ? 11 : 6.5);
+          }
+          b.t += dtMs / b.duration;
           const t = Math.min(1, b.t);
-          const lx = (b.lane === 'left' ? 0.25 : 0.75) * w;
+          const lx = (b.lane === 'left' ? 0.26 : 0.74) * w;
           const alpha = 1 - t * 0.85;
           ctx.save();
           ctx.strokeStyle =
@@ -393,18 +712,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? `rgba(250, 204, 21, ${alpha})`
               : `rgba(56, 189, 248, ${alpha})`;
           ctx.shadowColor = b.kind === 'laser' || b.kind === 'ult' ? '#f59e0b' : '#2563eb';
-          ctx.shadowBlur = 24;
-          ctx.lineWidth = (b.kind === 'ult' ? 22 : b.kind === 'laser' ? 16 : 10) * alpha;
+          ctx.shadowBlur = 28;
+          ctx.lineWidth = (b.kind === 'ult' ? 26 : b.kind === 'laser' ? 18 : 12) * alpha;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(lx, h * 0.75);
+          ctx.moveTo(lx, h * 0.74);
           ctx.lineTo(lx, h * 0.24);
           ctx.stroke();
 
           ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-          ctx.lineWidth = 4 * alpha;
+          ctx.lineWidth = 5 * alpha;
           ctx.beginPath();
-          ctx.moveTo(lx, h * 0.75);
+          ctx.moveTo(lx, h * 0.74);
           ctx.lineTo(lx, h * 0.24);
           ctx.stroke();
           ctx.restore();
@@ -412,24 +731,76 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         beamsRef.current = nextBeams;
 
-        // 8. Expanding Impact Shockwaves
+        // 10. Expanding Impact Shockwaves
         const nextBursts: CanvasBurstFx[] = [];
         for (const br of burstsRef.current) {
-          br.t += dt / br.duration;
+          if (br.t === 0) {
+            const bx = (br.xPct / 100) * w;
+            const by = (br.yPct / 100) * h;
+            spawnBurstParticles(bx, by, 10, [br.color, '#ffffff', '#fef08a'], 45, 135, 120, 'spark');
+          }
+          br.t += dtMs / br.duration;
           const t = Math.min(1, br.t);
           const bx = (br.xPct / 100) * w;
           const by = (br.yPct / 100) * h;
           ctx.save();
           ctx.strokeStyle = br.color;
+          ctx.shadowColor = br.color;
+          ctx.shadowBlur = 12;
           ctx.globalAlpha = 1 - t;
-          ctx.lineWidth = 4 * (1 - t * 0.6);
+          ctx.lineWidth = 4.5 * (1 - t * 0.65);
           ctx.beginPath();
-          ctx.arc(bx, by, 10 + t * 52, 0, Math.PI * 2);
+          ctx.arc(bx, by, 10 + t * 56, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
           if (br.t < 1) nextBursts.push(br);
         }
         burstsRef.current = nextBursts;
+
+        // 11. Physics Particle Engine (sparks, dust puffs, explosions)
+        for (let i = particles.length - 1; i >= 0; i -= 1) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            particles.splice(i, 1);
+            continue;
+          }
+          const prog = p.life / p.maxLife;
+          p.vy += p.gravity * dt;
+          p.vx *= Math.pow(0.28, dt);
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - prog);
+          ctx.fillStyle = p.color;
+          if (p.shape === 'smoke') {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * (0.7 + prog * 0.8), 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const s = p.size * (1 - prog * 0.55);
+            ctx.shadowColor = p.color;
+            ctx.shadowBlur = 6;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.8, s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 12. Subtle Drifting Sunlight Motes (atmospheric polish!)
+        ctx.save();
+        for (const m of motes) {
+          const mx = ((m.x + now * 0.000012 * (1 + m.phase * 0.1)) % 1) * w;
+          const my = ((m.y - now * 0.000015 * m.speed * 40 + 10) % 1) * h;
+          const alpha = 0.16 + Math.sin(now * 0.002 + m.phase) * 0.12;
+          ctx.fillStyle = `rgba(254, 249, 195, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
 
         ctx.restore();
       }

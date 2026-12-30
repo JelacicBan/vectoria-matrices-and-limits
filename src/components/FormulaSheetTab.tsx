@@ -92,11 +92,11 @@ export const FormulaSheetTab: React.FC = () => {
   const shown = filter === 'all' ? FORMULAS : FORMULAS.filter((f) => f.discipline === filter);
 
   return (
-    <div className="relative z-10 flex h-full flex-col gap-2 overflow-y-auto px-3 py-2.5">
-      <div className="panel-iron rounded-xl p-2.5">
+    <div className="relative z-10 flex h-full flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
+      <div className="cr-panel rounded-2xl p-2.5">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-display text-sm font-extrabold text-[#fef08a]">
-            <BookOpen className="h-4 w-4" /> Offline-Spickzettel
+          <span className="cr-stroke-sm flex items-center gap-1.5 font-display text-sm font-extrabold text-[#fde047]">
+            <BookOpen className="h-4 w-4" /> Formelsammlung
           </span>
           <div className="flex gap-1">
             {(['all', 'linalg', 'analysis'] as const).map((f) => (
@@ -104,10 +104,10 @@ export const FormulaSheetTab: React.FC = () => {
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`rounded-lg px-2 py-0.5 font-display text-[10px] font-bold transition ${
+                className={`rounded-xl px-2.5 py-0.5 font-display text-[10px] font-extrabold transition ${
                   filter === f
                     ? 'bg-[#2563eb] text-white shadow'
-                    : 'bg-[#24160c] text-[#d6b78d]'
+                    : 'bg-[#0b162d] text-[#93c5fd]'
                 }`}
               >
                 {f === 'all' ? 'Alle' : f === 'linalg' ? 'LinAlg' : 'Analysis'}
@@ -121,26 +121,24 @@ export const FormulaSheetTab: React.FC = () => {
         {shown.map((card) => (
           <div
             key={card.title}
-            className={`rounded-2xl border-2 p-2.5 text-[#2b1a0c] shadow ${
-              card.discipline === 'linalg'
-                ? 'border-[#93c5fd] bg-gradient-to-b from-[#fffdf4] to-[#e8f2ff]'
-                : 'border-[#fcd34d] bg-gradient-to-b from-[#fffdf4] to-[#fef3c7]'
+            className={`cr-panel rounded-2xl border-2 p-2.5 text-white ${
+              card.discipline === 'linalg' ? 'border-[#60a5fa]/70' : 'border-[#fbbf24]/70'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-xs font-extrabold">{card.title}</h3>
+              <h3 className="cr-stroke-sm font-display text-xs font-extrabold">{card.title}</h3>
               <span
-                className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white ${
+                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white ${
                   card.discipline === 'linalg' ? 'bg-[#2563eb]' : 'bg-[#d97706]'
                 }`}
               >
                 {card.discipline === 'linalg' ? 'LINALG 1' : 'ANALYSIS 1'}
               </span>
             </div>
-            <div className="my-1.5 flex items-center justify-center overflow-x-auto rounded-lg border border-[#d4aa63] bg-white px-2 py-1.5 text-sm">
+            <div className="my-2 flex items-center justify-center overflow-x-auto rounded-xl border border-[#93c5fd]/70 bg-white px-2.5 py-2 text-sm text-[#0f172a] shadow-inner">
               <KaTeXMath latex={card.latex} />
             </div>
-            <p className="text-[11px] font-bold leading-snug text-[#5c3c1b]">{card.tip}</p>
+            <p className="text-[11px] font-bold leading-snug text-[#bfdbfe]">{card.tip}</p>
           </div>
         ))}
       </div>

@@ -8,7 +8,6 @@ import {
   Crown,
   Droplets,
   Flame,
-  Gift,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -686,52 +685,56 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
   const counterHint = hudSnap.recommendedCounter;
 
   return (
-    <div className="mx-auto flex h-[100dvh] w-full max-w-[490px] flex-col overflow-hidden bg-[#1e1209] shadow-[0_0_60px_rgba(0,0,0,0.8)]">
-      {/* ── 1. SLIM CLASH ROYALE TOP HUD ────────────────────────── */}
-      <header className="panel-iron flex h-11 shrink-0 items-center justify-between gap-1.5 px-2">
+    <div className="mx-auto flex h-[100dvh] w-full max-w-[490px] flex-col overflow-hidden bg-[#0b162c] shadow-[0_0_70px_rgba(0,0,0,0.9)]">
+      {/* ── 1. SLEEK ROYAL NAVY TOP HUD ─────────────────────────── */}
+      <header className="cr-bar-navy flex h-11 shrink-0 items-center justify-between gap-1.5 border-b-2 px-2.5">
         <button
           type="button"
           onClick={onExit}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#fde047] bg-[#2563eb] text-white shadow"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#93c5fd] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white shadow transition active:scale-90"
           title="Zurück"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
 
         <div className="flex items-center gap-1.5">
-          <span className="flex items-center gap-0.5 rounded-lg border border-[#93c5fd] bg-[#1e40af] px-2 py-0.5 font-display text-xs font-extrabold text-white">
+          <span className="cr-stroke-sm flex items-center gap-1 rounded-lg border border-[#60a5fa] bg-gradient-to-b from-[#2563eb] to-[#1e3a8a] px-2.5 py-0.5 font-display text-xs font-extrabold text-white shadow">
             <Crown className="h-3.5 w-3.5 fill-[#fde047] text-[#fde047]" /> {hudSnap.playerCrowns}
           </span>
 
           <span
-            className={`rounded-lg border-2 px-2 py-0.5 font-mono text-xs font-extrabold ${
+            className={`cr-stroke-sm rounded-lg border-2 px-2.5 py-0.5 font-mono text-xs font-extrabold shadow ${
               hudSnap.doubleElixir
-                ? 'animate-pulse border-[#f0abfc] bg-[#9333ea] text-white'
-                : 'border-[#b88940] bg-[#291a0e] text-[#fef08a]'
+                ? 'animate-pulse border-[#f0abfc] bg-gradient-to-b from-[#d946ef] to-[#7e22ce] text-white'
+                : 'border-[#4873c4] bg-[#091224] text-[#fef08a]'
             }`}
           >
             {hudSnap.doubleElixir ? '⚡2× ' : ''}
             {formatClock(hudSnap.timeLeft)}
           </span>
 
-          <span className="flex items-center gap-0.5 rounded-lg border border-[#fca5a5] bg-[#991b1b] px-2 py-0.5 font-display text-xs font-extrabold text-white">
-            {hudSnap.enemyCrowns} <Crown className="h-3.5 w-3.5 text-[#fca5a5]" />
+          <span className="cr-stroke-sm flex items-center gap-1 rounded-lg border border-[#f87171] bg-gradient-to-b from-[#dc2626] to-[#7f1d1d] px-2.5 py-0.5 font-display text-xs font-extrabold text-white shadow">
+            {hudSnap.enemyCrowns} <Crown className="h-3.5 w-3.5 text-[#fecaca]" />
           </span>
         </div>
 
         <div className="flex items-center gap-1">
           {streak >= 2 && (
-            <span className="flex items-center gap-0.5 rounded-full border border-[#fef08a] bg-[#ea580c] px-1.5 py-0.5 font-display text-[10px] font-extrabold text-white">
+            <motion.span
+              initial={{ scale: 0.7 }}
+              animate={{ scale: 1 }}
+              className="cr-stroke-sm flex items-center gap-0.5 rounded-full border border-[#fef08a] bg-gradient-to-b from-[#f97316] to-[#dc2626] px-2 py-0.5 font-display text-[10px] font-extrabold text-white shadow"
+            >
               <Flame className="h-3 w-3 fill-[#fef08a]" /> {streak}
-            </span>
+            </motion.span>
           )}
           <button
             type="button"
             onClick={onToggleAudio}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#8a6035] bg-[#291a0e] text-[#fde047]"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#3b63ad] bg-[#0f1d3d] text-[#fde047] transition active:scale-90"
             aria-label="Ton"
           >
-            {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-[#8a6d4b]" />}
+            {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-[#64748b]" />}
           </button>
         </div>
       </header>
@@ -746,23 +749,29 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
           onSelectLane={handleSelectLane}
         />
 
-        {/* Top Live Mode / Counter Hint Badge */}
+        {/* Compact Uncluttered Top Mode / Visual Counter Chip */}
         <div className="pointer-events-none absolute inset-x-0 top-1.5 z-20 flex flex-col items-center gap-1">
           {liveRoom && (
-            <span className="rounded-full border border-[#fde047] bg-[#1e40af]/92 px-2.5 py-0.5 font-display text-[10px] font-extrabold text-white shadow">
+            <span className="cr-stroke-sm rounded-full border border-[#fde047] bg-[#1e3a8a]/92 px-3 py-0.5 font-display text-[10px] font-extrabold text-white shadow-lg">
               {liveRoom.mode === 'pvp_1v1'
-                ? `⚔️ LIVE 1v1 · Raum ${liveRoom.code}`
-                : `🤝 2v2 KOOP · Raum ${liveRoom.code}`}
+                ? `⚔️ LIVE 1v1 · ${liveRoom.code}`
+                : `🤝 2v2 KOOP · ${liveRoom.code}`}
             </span>
           )}
           {!liveRoom && counterHint && !activeQuiz && (
-            <span className="rounded-full border border-[#fde047]/85 bg-[#1e1209]/85 px-2.5 py-0.5 font-display text-[9.5px] font-bold text-[#fef08a] shadow backdrop-blur-xs">
-              {COUNTER_INFO[counterHint.threatClass].emoji} {counterHint.threatLabel} kommt →{' '}
+            <motion.span
+              key={counterHint.counterWith}
+              initial={{ opacity: 0, y: -6, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              className="cr-stroke-sm flex items-center gap-1.5 rounded-full border border-[#4ade80]/80 bg-[#0b162d]/85 px-3 py-0.5 font-display text-[10px] font-extrabold text-white shadow-lg backdrop-blur-xs"
+            >
+              <span>{COUNTER_INFO[counterHint.threatClass].emoji}</span>
+              <span className="text-[#94a3b8]">→</span>
               <span className="text-[#4ade80]">
-                Konter: {COUNTER_INFO[counterHint.counterWith].emoji}{' '}
-                {COUNTER_INFO[counterHint.counterWith].label} (×1.5!)
+                {COUNTER_INFO[counterHint.counterWith].emoji}{' '}
+                {COUNTER_INFO[counterHint.counterWith].label} ×1.5
               </span>
-            </span>
+            </motion.span>
           )}
         </div>
 
@@ -770,10 +779,11 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
         <AnimatePresence>
           {doubleBanner && (
             <motion.div
-              initial={{ scale: 0.5, opacity: 0 }}
-              animate={{ scale: 1.05, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
-              className="pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-2xl border-4 border-[#fef08a] bg-gradient-to-r from-[#9333ea] via-[#d946ef] to-[#9333ea] px-5 py-2 text-center font-display text-2xl font-extrabold text-white shadow-2xl"
+              initial={{ scale: 0.4, opacity: 0, rotate: -6 }}
+              animate={{ scale: 1.08, opacity: 1, rotate: 0 }}
+              exit={{ scale: 0.85, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 18 }}
+              className="cr-stroke pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-2xl border-[3px] border-[#fef08a] bg-gradient-to-r from-[#9333ea] via-[#d946ef] to-[#9333ea] px-6 py-2.5 text-center font-display text-2xl font-extrabold text-white shadow-[0_0_40px_rgba(217,70,239,0.8)]"
             >
               ⚡ 2× ELIXIER!
             </motion.div>
@@ -786,14 +796,15 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
             {floats.map((f) => (
               <motion.div
                 key={f.id}
-                initial={{ opacity: 0, y: 10, scale: 0.6 }}
-                animate={{ opacity: 1, y: -22, scale: f.big ? 1.15 : 1 }}
-                exit={{ opacity: 0, y: -44 }}
+                initial={{ opacity: 0, y: 12, scale: 0.55 }}
+                animate={{ opacity: 1, y: -26, scale: f.big ? 1.2 : 1 }}
+                exit={{ opacity: 0, y: -50 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 20 }}
                 style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, transform: 'translate(-50%, -50%)' }}
                 className="absolute whitespace-nowrap font-display font-extrabold"
               >
                 <span
-                  className={`${f.big ? 'text-xl' : 'text-sm'} ${
+                  className={`cr-stroke ${f.big ? 'text-xl' : 'text-sm'} ${
                     f.tone === 'gold'
                       ? 'text-[#fef08a]'
                       : f.tone === 'emerald'
@@ -802,10 +813,6 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                           ? 'text-[#fb7185]'
                           : 'text-[#38bdf8]'
                   }`}
-                  style={{
-                    textShadow:
-                      '0 2px 0 #1f1208, 0 -2px 0 #1f1208, 2px 0 0 #1f1208, -2px 0 0 #1f1208',
-                  }}
                 >
                   {f.text}
                 </span>
@@ -814,22 +821,28 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* ── ACTIVE MATH QUIZ POPUP ────────────────────────────── */}
+        {/* ── ACTIVE MATH QUIZ POPUP (ROYAL NAVY + HIGH-CONTRAST MATH SLATE) ── */}
         <AnimatePresence>
           {activeQuiz && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              className="absolute inset-0 z-40 flex items-center justify-center bg-black/58 p-3 backdrop-blur-[2px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-40 flex items-center justify-center bg-[#060f24]/68 p-3 backdrop-blur-[3px]"
             >
-              <div className="w-full max-w-[395px] overflow-hidden rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-3 text-[#2b1a0c] shadow-2xl">
+              <motion.div
+                initial={{ scale: 0.86, y: 18 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.88, y: 14 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                className="w-full max-w-[395px] overflow-hidden rounded-3xl border-[3px] border-[#60a5fa] bg-gradient-to-b from-[#172d5e] to-[#0d1c3d] p-3.5 text-white shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 rounded-full bg-[#2563eb] px-2.5 py-0.5 font-display text-[11px] font-bold text-white">
+                  <span className="cr-stroke-sm flex items-center gap-1.5 rounded-full border border-[#93c5fd] bg-[#2563eb] px-2.5 py-0.5 font-display text-[11px] font-extrabold text-white shadow">
                     <img
                       src={CLASH_CARDS[activeQuiz.cardId]?.artPath}
                       alt=""
-                      className="h-4 w-4 object-contain"
+                      className="h-4.5 w-4.5 object-contain"
                     />
                     <span>{CLASH_CARDS[activeQuiz.cardId]?.name}</span>
                   </span>
@@ -839,30 +852,34 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                         +12g PRO
                       </span>
                     )}
-                    <span className="rounded-full bg-[#b45309] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a]">
+                    <span className="rounded-full border border-[#fde047]/60 bg-[#0b162d] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a]">
                       {activeQuiz.task.topicBadge}
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-2">
-                  <div className="flex items-center justify-between font-mono text-[9.5px] font-bold text-[#785129]">
-                    <span>⚡ Schnell-Bonus (×1.45 CRIT + 1 Elixier)</span>
-                    <span>{bonusPct > 0 ? 'AKTIV!' : 'Normal'}</span>
+                {/* Speed Bonus Meter */}
+                <div className="mt-2.5">
+                  <div className="flex items-center justify-between font-mono text-[9.5px] font-bold text-[#bfdbfe]">
+                    <span>⚡ Schnell-Bonus (×1.45 CRIT + 1💧)</span>
+                    <span className={bonusPct > 0 ? 'text-[#fde047]' : 'text-[#94a3b8]'}>
+                      {bonusPct > 0 ? 'AKTIV!' : 'Normal'}
+                    </span>
                   </div>
-                  <div className="mt-0.5 h-2 w-full overflow-hidden rounded-full bg-[#d6b78d]">
+                  <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[#091224] p-0.5">
                     <div
-                      className="h-full bg-gradient-to-r from-[#f59e0b] to-[#facc15] transition-all duration-75"
+                      className="h-full rounded-full bg-gradient-to-r from-[#f59e0b] via-[#fde047] to-[#fef08a] transition-all duration-75"
                       style={{ width: `${bonusPct}%` }}
                     />
                   </div>
                 </div>
 
-                <p className="mt-2 text-center font-display text-sm font-bold leading-snug text-[#2b1a0c]">
+                <p className="cr-stroke-sm mt-2.5 text-center font-display text-sm font-bold leading-snug text-white">
                   {activeQuiz.task.prompt}
                 </p>
 
-                <div className="my-2 flex min-h-[58px] items-center justify-center rounded-xl border-2 border-[#d4aa63] bg-white px-2.5 py-2 text-base text-[#1f1208] shadow-inner">
+                {/* Crisp White Formula Slate for 100% Reading Clarity */}
+                <div className="my-2.5 flex min-h-[60px] items-center justify-center rounded-2xl border-2 border-[#93c5fd]/80 bg-white px-3 py-2 text-base text-[#0f172a] shadow-inner">
                   <KaTeXMath latex={activeQuiz.task.formulaLatex} />
                 </div>
 
@@ -872,123 +889,163 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                     const isPicked = activeQuiz.answeredOptionId === opt.id;
                     let btnCls = activeQuiz.task.isTrueFalse
                       ? opt.id === 'tf_true'
-                        ? 'border-[#86efac] border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] text-white'
-                        : 'border-[#fca5a5] border-b-[#991b1b] bg-gradient-to-b from-[#ef4444] to-[#dc2626] text-white'
-                      : 'border-[#93c5fd] border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white hover:brightness-110';
+                        ? 'cr-btn-green text-white'
+                        : 'border-2 border-[#fca5a5] border-b-[5px] border-b-[#991b1b] bg-gradient-to-b from-[#f87171] to-[#dc2626] text-white'
+                      : 'cr-btn-blue text-white hover:brightness-110';
 
                     if (answered) {
                       if (opt.isCorrect) {
-                        btnCls =
-                          'border-[#86efac] border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] text-white ring-2 ring-[#fef08a]';
+                        btnCls = 'cr-btn-green text-white ring-2 ring-[#fef08a]';
                       } else if (isPicked && !opt.isCorrect) {
                         btnCls =
-                          'border-[#fca5a5] border-b-[#991b1b] bg-gradient-to-b from-[#ef4444] to-[#dc2626] text-white';
+                          'border-2 border-[#fca5a5] border-b-[5px] border-b-[#991b1b] bg-gradient-to-b from-[#ef4444] to-[#b91c1c] text-white';
                       } else {
-                        btnCls = 'border-[#c4a678] border-b-[#8a6d43] bg-[#e5d2ad] text-[#6b4c28] opacity-60';
+                        btnCls = 'border-2 border-[#334155] bg-[#1e293b] text-[#64748b] opacity-55';
                       }
                     }
 
                     return (
-                      <button
+                      <motion.button
+                        whileTap={{ scale: 0.95 }}
                         key={opt.id}
                         type="button"
                         disabled={answered}
                         onClick={() => handleAnswerOption(opt)}
-                        className={`flex items-center justify-center rounded-xl border-2 border-b-4 px-2 py-2 font-display text-base font-extrabold shadow transition active:translate-y-[2px] ${
+                        className={`cr-stroke-sm flex items-center justify-center rounded-2xl px-2 py-2 font-display text-base font-extrabold shadow transition ${
                           activeQuiz.task.isTrueFalse ? 'min-h-[56px]' : 'min-h-[48px]'
                         } ${btnCls}`}
                       >
                         <KaTeXMath latex={opt.latex} />
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
 
                 {activeQuiz.answeredOptionId && (
                   <motion.div
-                    initial={{ opacity: 0, y: 5 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`mt-2 rounded-xl border-2 p-2 text-center ${
+                    className={`mt-2.5 rounded-2xl border-2 p-2.5 text-center ${
                       activeQuiz.outcome === 'wrong'
-                        ? 'border-[#ef4444] bg-[#fee2e2] text-[#7f1d1d]'
-                        : 'border-[#22c55e] bg-[#dcfce7] text-[#14532d]'
+                        ? 'border-[#f87171] bg-[#7f1d1d]/85 text-[#fecaca]'
+                        : 'border-[#4ade80] bg-[#14532d]/85 text-[#dcfce7]'
                     }`}
                   >
-                    <div className="flex items-center justify-center gap-1 font-display text-xs font-extrabold">
+                    <div className="flex items-center justify-center gap-1 font-display text-xs font-extrabold text-white">
                       {activeQuiz.outcome === 'wrong' ? (
-                        <XCircle className="h-4 w-4 shrink-0" />
+                        <XCircle className="h-4 w-4 shrink-0 text-[#fca5a5]" />
                       ) : (
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ade80]" />
                       )}
                       <span>{activeQuiz.resultLabel}</span>
                     </div>
-                    <p className="mt-0.5 text-[11px] font-bold">{activeQuiz.task.explanationText}</p>
+                    <p className="mt-0.5 text-[11px] font-bold opacity-95">{activeQuiz.task.explanationText}</p>
                   </motion.div>
                 )}
-              </div>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* ── VICTORY / DEFEAT OVERLAY ──────────────────────────── */}
+        {/* ── AAA ANIMATED 3-CROWN VICTORY / DEFEAT OVERLAY ─────── */}
         <AnimatePresence>
           {finalResult && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="absolute inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-sm"
+              className="absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#060f24]/85 p-4 backdrop-blur-md"
             >
+              {finalResult.won && (
+                <div
+                  className="cr-sunburst-gold pointer-events-none absolute h-[560px] w-[560px] rounded-full opacity-75"
+                  style={{
+                    maskImage: 'radial-gradient(circle, black 10%, transparent 65%)',
+                    WebkitMaskImage: 'radial-gradient(circle, black 10%, transparent 65%)',
+                  }}
+                />
+              )}
+
               <motion.div
-                initial={{ scale: 0.85, y: 18 }}
+                initial={{ scale: 0.8, y: 24 }}
                 animate={{ scale: 1, y: 0 }}
-                className="w-full max-w-[365px] rounded-2xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f4dfb6] p-4 text-center text-[#2b1a0c] shadow-2xl"
+                transition={{ type: 'spring', stiffness: 320, damping: 22 }}
+                className="cr-panel relative z-10 w-full max-w-[365px] rounded-3xl border-[3px] border-[#fde047] p-5 text-center text-white shadow-2xl"
               >
-                <div className="flex justify-center gap-2">
-                  {[1, 2, 3].map((c) => (
-                    <Crown
-                      key={c}
-                      className={`h-9 w-9 ${
-                        c <= finalResult.crowns
-                          ? 'fill-[#facc15] text-[#b45309] drop-shadow'
-                          : 'text-[#d4bc94]'
-                      }`}
-                    />
-                  ))}
+                {/* Sequential 3-Crown Slam Animation */}
+                <div className="flex justify-center gap-2.5">
+                  {[1, 2, 3].map((c) => {
+                    const earned = c <= finalResult.crowns;
+                    return (
+                      <motion.div
+                        key={c}
+                        initial={earned ? { scale: 2.4, y: -32, opacity: 0, rotate: -18 } : { opacity: 0.35 }}
+                        animate={{ scale: 1, y: 0, opacity: earned ? 1 : 0.3, rotate: 0 }}
+                        transition={{
+                          delay: earned ? c * 0.18 : 0,
+                          type: 'spring',
+                          stiffness: 340,
+                          damping: 16,
+                        }}
+                      >
+                        <Crown
+                          className={`h-11 w-11 ${
+                            earned
+                              ? 'fill-[#fde047] text-[#f59e0b] drop-shadow-[0_0_16px_rgba(250,204,21,0.85)]'
+                              : 'text-[#475569]'
+                          }`}
+                        />
+                      </motion.div>
+                    );
+                  })}
                 </div>
-                <h2 className="mt-1 font-display text-2xl font-extrabold">
-                  {finalResult.won ? 'ARENA-SIEG!' : 'NIEDERLAGE'}
+
+                <h2 className="cr-stroke mt-2 font-display text-3xl font-extrabold uppercase tracking-wide text-[#fef08a]">
+                  {finalResult.won ? 'SIEG!' : 'NIEDERLAGE'}
                 </h2>
-                <p className="text-xs font-bold text-[#785129]">
+                <p className="text-xs font-bold text-[#bfdbfe]">
                   {finalResult.solvedCount}/{finalResult.totalCount} Aufgaben richtig
                   {finalResult.maxStreak >= 2 ? ` · 🔥 ${finalResult.maxStreak}× Serie` : ''}
                 </p>
 
-                <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-[#d4aa63] bg-white p-2">
-                  <div className="flex flex-col items-center">
-                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#b45309]">
-                      <Coins className="h-3.5 w-3.5 text-[#f59e0b]" /> +{finalResult.goldEarned}
+                <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-2xl border border-[#3b63ad]/70 bg-[#0b162d]/90 p-2.5">
+                  <div className="flex flex-col items-center justify-center">
+                    <span className="cr-stroke-sm flex items-center gap-0.5 font-display text-lg font-extrabold text-[#fde047]">
+                      <Coins className="h-4 w-4 text-[#facc15]" /> +{finalResult.goldEarned}
                     </span>
-                    <span className="text-[9.5px] font-bold text-[#785129]">Gold</span>
+                    <span className="text-[9.5px] font-bold text-[#93c5fd]">Gold</span>
                   </div>
-                  <div className="flex flex-col items-center">
-                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#2563eb]">
-                      <Trophy className="h-3.5 w-3.5 text-[#f59e0b]" />{' '}
+                  <div className="flex flex-col items-center justify-center">
+                    <span className="cr-stroke-sm flex items-center gap-0.5 font-display text-lg font-extrabold text-[#60a5fa]">
+                      <Trophy className="h-4 w-4 text-[#facc15]" />{' '}
                       {finalResult.trophiesDelta >= 0 ? `+${finalResult.trophiesDelta}` : finalResult.trophiesDelta}
                     </span>
-                    <span className="text-[9.5px] font-bold text-[#785129]">Trophäen</span>
+                    <span className="text-[9.5px] font-bold text-[#93c5fd]">Trophäen</span>
                   </div>
-                  <div className="flex flex-col items-center">
-                    <span className="flex items-center gap-0.5 font-display text-base font-extrabold text-[#7c3aed]">
-                      <Gift className="h-3.5 w-3.5" />{' '}
+                  <div className="flex flex-col items-center justify-center">
+                    {finalResult.chestReward ? (
+                      <img
+                        src={
+                          finalResult.chestReward === 'magic'
+                            ? './art/chest_magic.webp'
+                            : finalResult.chestReward === 'gold'
+                              ? './art/chest_gold.webp'
+                              : './art/chest_silver.webp'
+                        }
+                        alt="Truhe"
+                        className="animate-chest-ready h-10 w-10 object-contain drop-shadow"
+                      />
+                    ) : (
+                      <span className="font-display text-lg font-extrabold text-[#64748b]">—</span>
+                    )}
+                    <span className="text-[9.5px] font-bold text-[#93c5fd]">
                       {finalResult.chestReward === 'magic'
-                        ? 'Magie!'
+                        ? 'Magietruhe'
                         : finalResult.chestReward === 'gold'
-                          ? 'Gold'
+                          ? 'Goldtruhe'
                           : finalResult.chestReward === 'silver'
-                            ? 'Silber'
-                            : '—'}
+                            ? 'Silbertruhe'
+                            : 'Truhe'}
                     </span>
-                    <span className="text-[9.5px] font-bold text-[#785129]">Truhe</span>
                   </div>
                 </div>
 
@@ -996,18 +1053,18 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   <button
                     type="button"
                     onClick={handleCopySeedResult}
-                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#c084fc] bg-[#7c3aed] py-1.5 font-display text-xs font-extrabold text-white"
+                    className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#c084fc] bg-[#7c3aed] py-1.5 font-display text-xs font-extrabold text-white shadow"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>{copiedSeed ? 'Ergebnis kopiert!' : `Freunde-Score teilen (${seedCode})`}</span>
+                    <span>{copiedSeed ? 'Ergebnis kopiert!' : `Seed-Score teilen (${seedCode})`}</span>
                   </button>
                 )}
 
-                <div className="mt-3 flex gap-2">
+                <div className="mt-4 flex gap-2">
                   <button
                     type="button"
                     onClick={onExit}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-[#2563eb] py-2 font-display text-xs font-extrabold text-white"
+                    className="cr-btn-blue cr-stroke-sm flex flex-1 items-center justify-center gap-1 rounded-2xl py-2.5 font-display text-xs font-extrabold text-white"
                   >
                     <Sparkles className="h-3.5 w-3.5" /> Lobby & Truhen
                   </button>
@@ -1015,7 +1072,7 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                     <button
                       type="button"
                       onClick={onNextArena}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] to-[#ea580c] py-2 font-display text-xs font-extrabold text-white"
+                      className="cr-btn-gold cr-stroke-sm flex flex-1 items-center justify-center gap-1 rounded-2xl py-2.5 font-display text-xs font-extrabold text-white"
                     >
                       Nächste Arena!
                     </button>
@@ -1023,9 +1080,9 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                     <button
                       type="button"
                       onClick={onExit}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] to-[#ea580c] py-2 font-display text-xs font-extrabold text-white"
+                      className="cr-btn-gold cr-stroke-sm flex flex-1 items-center justify-center gap-1 rounded-2xl py-2.5 font-display text-xs font-extrabold text-white"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" /> Zurück
+                      <RotateCcw className="h-3.5 w-3.5" /> Weiter
                     </button>
                   )}
                 </div>
@@ -1035,65 +1092,69 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
         </AnimatePresence>
       </main>
 
-      {/* ── 3. BOTTOM FIXED 4-CARD TRAY + ELIXIR + HAND SHUFFLE ── */}
-      <footer className="panel-iron shrink-0 space-y-1.5 px-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5">
+      {/* ── 3. SLEEK ROYAL NAVY 4-CARD TRAY + GLOSSY ELIXIR BAR ── */}
+      <footer className="cr-bar-navy shrink-0 space-y-1.5 border-t-2 px-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5">
         <div className="flex items-center gap-1.5">
-          <div className="relative flex h-7 flex-1 items-center overflow-hidden rounded-full border-2 border-[#e879f9] bg-[#2a1233] shadow-inner">
+          {/* Glossy Segmented Clash Royale Elixir Bar */}
+          <div className="relative flex h-7 flex-1 items-center overflow-hidden rounded-full border-2 border-[#e879f9] bg-[#1e0b2e] shadow-inner">
             <div
-              className="h-full bg-gradient-to-r from-[#a855f7] via-[#d946ef] to-[#ec4899] transition-all duration-100"
+              className="relative h-full bg-gradient-to-r from-[#9333ea] via-[#d946ef] to-[#f472b6] transition-all duration-100"
               style={{ width: `${(elixir / 10) * 100}%` }}
-            />
+            >
+              <div className="absolute inset-x-0 top-0.5 h-2 rounded-full bg-white/30" />
+            </div>
             <div className="pointer-events-none absolute inset-0 grid grid-cols-10">
               {Array.from({ length: 10 }).map((_, idx) => (
-                <div key={idx} className="border-r border-black/25 last:border-r-0" />
+                <div key={idx} className="border-r border-black/30 last:border-r-0" />
               ))}
             </div>
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2.5 font-display text-xs font-extrabold text-white drop-shadow">
+            <div className="cr-stroke-sm pointer-events-none absolute inset-0 flex items-center justify-between px-2.5 font-display text-xs font-extrabold text-white">
               <span className="flex items-center gap-1">
                 <Droplets className="h-3.5 w-3.5 fill-[#f0abfc] text-[#f0abfc]" />
                 {elixirFloor}/10 {hudSnap.doubleElixir ? '⚡2×' : ''}
               </span>
-              <span className="text-[9.5px] opacity-95">
+              <span className="text-[9.5px] text-[#fde047]">
                 {selectedLane === 'left' ? '◀ Links' : 'Rechts ▶'}
               </span>
             </div>
           </div>
 
-          {/* 1-Elixir Tactical Hand Reshuffle Button! */}
+          {/* 1-Elixir Hand Reshuffle */}
           <button
             type="button"
             disabled={elixir < 1 || Boolean(activeQuiz) || Boolean(hudSnap.winner)}
             onClick={handleShuffleHand}
             title="Hand neu mischen (1 Elixier)"
-            className="flex h-7 shrink-0 items-center gap-0.5 rounded-full border-2 border-[#93c5fd] bg-[#1e40af] px-2 font-mono text-[10px] font-extrabold text-white shadow transition hover:brightness-110 disabled:opacity-40"
+            className="cr-stroke-sm flex h-7 shrink-0 items-center gap-0.5 rounded-full border-2 border-[#93c5fd] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] px-2 font-mono text-[10px] font-extrabold text-white shadow transition active:scale-90 disabled:opacity-40"
           >
             <RefreshCw className="h-3 w-3" />
             <span>1💧</span>
           </button>
 
+          {/* Ultimate Charge Button */}
           <button
             type="button"
             id="btn-clash-ult"
             disabled={ultCharge < 100 || Boolean(activeQuiz) || Boolean(hudSnap.winner)}
             onClick={handleFireUlt}
-            className={`relative flex h-7 shrink-0 items-center gap-1 overflow-hidden rounded-full border-2 px-2.5 font-display text-[11px] font-extrabold transition ${
+            className={`relative flex h-7 shrink-0 items-center gap-1 overflow-hidden rounded-full border-2 px-2.5 font-display text-[11px] font-extrabold transition active:scale-90 ${
               ultCharge >= 100
-                ? 'animate-pulse border-[#fef08a] bg-gradient-to-b from-[#facc15] to-[#ea580c] text-[#3b1c04] shadow-[0_0_16px_rgba(250,204,21,0.85)]'
-                : 'border-[#7a562d] bg-[#26180d] text-[#f2d9aa]'
+                ? 'cr-stroke-sm animate-pulse border-[#fef08a] bg-gradient-to-b from-[#facc15] to-[#ea580c] text-white shadow-[0_0_18px_rgba(250,204,21,0.85)]'
+                : 'border-[#3b63ad] bg-[#0b162d] text-[#93c5fd]'
             }`}
           >
             {ultCharge < 100 && (
               <div
-                className="pointer-events-none absolute inset-y-0 left-0 bg-[#f59e0b]/45"
+                className="pointer-events-none absolute inset-y-0 left-0 bg-[#f59e0b]/45 transition-all"
                 style={{ width: `${ultCharge}%` }}
               />
             )}
-            <Zap className="relative z-10 h-3.5 w-3.5" />
+            <Zap className="relative z-10 h-3.5 w-3.5 text-[#fde047]" />
             <span className="relative z-10">{ultCharge >= 100 ? 'ULT!' : `${ultCharge}%`}</span>
           </button>
         </div>
 
-        {/* 4 ILLUSTRATED CLASH ROYALE CARDS + NÄCHSTE PREVIEW — ZERO EMOJIS! */}
+        {/* 4 GLOSSY COLLECTIBLE CLASH ROYALE HAND CARDS + NÄCHSTE PREVIEW */}
         <div className="grid grid-cols-[1fr_1fr_1fr_1fr_50px] items-stretch gap-1.5">
           {slots.map((cardId, idx) => {
             const card = CLASH_CARDS[cardId];
@@ -1106,39 +1167,42 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
             const isLiveCounter =
               affordable && counterHint && card.counterClass === counterHint.counterWith;
 
-            const rarityBorder = !affordable
-              ? 'border-[#7a5a38] bg-[#443120] text-[#cbb692] opacity-85'
+            const cardTheme = !affordable
+              ? 'border-[#334155] bg-gradient-to-b from-[#1e293b] to-[#0f172a] text-[#94a3b8] opacity-80'
               : isLiveCounter
-                ? 'border-[#4ade80] bg-gradient-to-b from-[#f0fdf4] to-[#bbf7d0] text-[#14532d] ring-2 ring-[#4ade80] shadow-[0_4px_0_#15803d]'
+                ? 'border-[#4ade80] bg-gradient-to-b from-[#166534] via-[#14532d] to-[#052e16] text-white ring-2 ring-[#4ade80] shadow-[0_4px_0_#14532d,0_0_14px_rgba(74,222,128,0.5)]'
                 : card.rarity === 'legendary'
-                  ? 'border-[#f0abfc] bg-gradient-to-b from-[#fef9c3] via-[#fce7f3] to-[#e9d5ff] text-[#581c87] shadow-[0_4px_0_#7e22ce]'
+                  ? 'border-[#f0abfc] bg-gradient-to-b from-[#701a75] via-[#4c1d95] to-[#1e1b4b] text-white shadow-[0_4px_0_#3b0764]'
                   : card.rarity === 'epic'
-                    ? 'border-[#c084fc] bg-gradient-to-b from-[#fffdf4] to-[#f3e8ff] text-[#581c87] shadow-[0_4px_0_#6b21a8]'
+                    ? 'border-[#c084fc] bg-gradient-to-b from-[#581c87] via-[#3b0764] to-[#172554] text-white shadow-[0_4px_0_#2e1065]'
                     : isBlue
-                      ? 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#dbeafe] text-[#1e3a8a] shadow-[0_4px_0_#1e40af]'
-                      : 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#fef3c7] text-[#78350f] shadow-[0_4px_0_#b45309]';
+                      ? 'border-[#60a5fa] bg-gradient-to-b from-[#1d4ed8] via-[#1e3a8a] to-[#0f1d3d] text-white shadow-[0_4px_0_#0b162d]'
+                      : 'border-[#fbbf24] bg-gradient-to-b from-[#d97706] via-[#92400e] to-[#451a03] text-white shadow-[0_4px_0_#290f02]';
 
             return (
-              <button
+              <motion.button
                 key={`${cardId}_${idx}`}
+                whileTap={affordable ? { scale: 0.92, y: -4 } : undefined}
+                animate={{ y: affordable ? -2 : 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 type="button"
                 disabled={Boolean(activeQuiz) || Boolean(hudSnap.winner)}
                 onClick={() => handleSelectCard(idx)}
-                className={`relative flex h-[112px] flex-col justify-between overflow-hidden rounded-xl border-[2.5px] p-1 text-center transition active:scale-95 ${rarityBorder}`}
+                className={`relative flex h-[112px] flex-col justify-between overflow-hidden rounded-2xl border-[2.5px] p-1 text-center ${cardTheme}`}
               >
                 {!affordable && (
                   <div
-                    className="pointer-events-none absolute inset-x-0 top-0 bg-black/55 transition-all duration-100"
+                    className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-[#050b18]/65 transition-all duration-100"
                     style={{ height: `${(1 - chargeRatio) * 100}%` }}
                   />
                 )}
 
                 <div className="relative z-10 flex items-center justify-between">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[#f5d0fe] bg-gradient-to-b from-[#d946ef] to-[#9333ea] font-display text-[10.5px] font-extrabold text-white shadow">
+                  <span className="cr-stroke-sm flex h-5 w-5 items-center justify-center rounded-full border border-[#f5d0fe] bg-gradient-to-b from-[#d946ef] to-[#7e22ce] font-display text-[10.5px] font-extrabold text-white shadow">
                     {card.elixir}
                   </span>
                   {isLiveCounter ? (
-                    <span className="rounded bg-[#16a34a] px-1 font-mono text-[7.5px] font-extrabold text-white">
+                    <span className="rounded-md bg-[#22c55e] px-1 font-mono text-[7.5px] font-extrabold text-white shadow">
                       KONTER
                     </span>
                   ) : (
@@ -1148,43 +1212,39 @@ export const ClashBattle: React.FC<ClashBattleProps> = ({
                   )}
                 </div>
 
-                {/* REAL 2.5D ILLUSTRATED TROOP / SPELL PORTRAIT! */}
+                {/* REAL 2.5D ILLUSTRATED TROOP / SPELL PORTRAIT */}
                 <div className="relative z-10 flex flex-col items-center leading-tight">
                   <img
                     src={card.artPath}
                     alt={card.shortName}
-                    className="h-11 w-11 object-contain drop-shadow"
+                    className="h-12 w-12 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.65)]"
                   />
-                  <span className="mt-0.5 w-full truncate font-display text-[10px] font-extrabold">
+                  <span className="cr-stroke-sm mt-0.5 w-full truncate font-display text-[10px] font-extrabold text-white">
                     {card.shortName}
                   </span>
                 </div>
 
                 <div
-                  className={`relative z-10 rounded-md px-1 py-0.2 font-mono text-[9px] font-extrabold text-white ${
-                    card.rarity === 'legendary'
-                      ? 'bg-gradient-to-r from-[#d946ef] to-[#7c3aed]'
-                      : stats.shield > 0 && stats.damage === 0
-                        ? 'bg-[#16a34a]'
-                        : isBlue
-                          ? 'bg-[#2563eb]'
-                          : 'bg-[#d97706]'
+                  className={`relative z-10 rounded-lg px-1 py-0.2 font-mono text-[9px] font-extrabold text-white shadow-inner ${
+                    stats.shield > 0 && stats.damage === 0
+                      ? 'bg-[#16a34a]'
+                      : 'bg-black/40 text-[#fde047]'
                   }`}
                 >
                   {stats.shield > 0 && stats.damage === 0
                     ? `🛡️+${stats.shield}`
                     : `⚔️${stats.damage}`}
                 </div>
-              </button>
+              </motion.button>
             );
           })}
 
-          <div className="flex flex-col items-center justify-between rounded-xl border-2 border-[#78522d] bg-[#24160c] p-1 text-center">
-            <span className="font-mono text-[7px] font-extrabold uppercase text-[#d6b78d]">Nächste</span>
+          <div className="flex flex-col items-center justify-between rounded-2xl border-2 border-[#335394] bg-[#0b162d] p-1 text-center shadow-inner">
+            <span className="font-mono text-[7px] font-extrabold uppercase text-[#93c5fd]">Nächste</span>
             {nextCard && (
               <>
                 <img src={nextCard.artPath} alt={nextCard.shortName} className="h-8 w-8 object-contain" />
-                <span className="w-full truncate font-display text-[8px] font-bold text-[#fef08a]">
+                <span className="w-full truncate font-display text-[8px] font-bold text-white">
                   {nextCard.shortName}
                 </span>
                 <span className="rounded-full bg-[#9333ea] px-1.5 font-mono text-[8px] font-extrabold text-white">

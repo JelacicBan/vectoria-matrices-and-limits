@@ -178,17 +178,18 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060f24]/82 p-3 backdrop-blur-sm">
       <motion.div
-        initial={{ scale: 0.92, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="w-full max-w-[410px] overflow-hidden rounded-3xl border-[3px] border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f2dcb0] text-[#2b1a0c] shadow-2xl"
+        initial={{ scale: 0.9, opacity: 0, y: 16 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+        className="w-full max-w-[410px] overflow-hidden rounded-3xl border-[3px] border-[#60a5fa] bg-gradient-to-b from-[#172d5e] to-[#0c1a38] text-white shadow-2xl"
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between bg-gradient-to-r from-[#1d4ed8] via-[#2563eb] to-[#1d4ed8] px-4 py-3 text-white">
+        <div className="cr-bar-navy flex items-center justify-between border-b-2 px-4 py-3 text-white">
           <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-[#fef08a]" />
-            <h2 className="font-display text-base font-extrabold tracking-wide">
+            <Users className="h-5 w-5 text-[#fde047]" />
+            <h2 className="cr-stroke-sm font-display text-base font-extrabold tracking-wide">
               ZUSAMMEN SPIELEN
             </h2>
           </div>
@@ -198,7 +199,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               setWaitingRoom(null);
               onClose();
             }}
-            className="rounded-lg bg-black/25 p-1 text-white hover:bg-black/40"
+            className="rounded-xl bg-white/10 p-1.5 text-white hover:bg-white/20"
             aria-label="Schließen"
           >
             <X className="h-4 w-4" />
@@ -206,7 +207,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
         </div>
 
         {/* Sub-Tabs */}
-        <div className="grid grid-cols-3 gap-1 bg-[#2b1a0c] p-1.5">
+        <div className="grid grid-cols-3 gap-1.5 bg-[#091329] p-1.5">
           {([
             ['rooms', '⚔️ Live-Raum'],
             ['leaderboard', '🏆 Rangliste'],
@@ -221,8 +222,8 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
               }}
               className={`rounded-xl py-1.5 font-display text-[11px] font-extrabold transition ${
                 subTab === id
-                  ? 'bg-gradient-to-b from-[#facc15] to-[#ea580c] text-white shadow'
-                  : 'text-[#d6b78d] hover:text-white'
+                  ? 'cr-stroke-sm bg-gradient-to-b from-[#facc15] to-[#ea580c] text-white shadow'
+                  : 'text-[#93c5fd] hover:text-white'
               }`}
             >
               {label}
@@ -230,7 +231,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
           ))}
         </div>
 
-        <div className="p-3.5">
+        <div className="p-3.5 text-[#1e293b]">
           {/* Account Strip for Online Tabs */}
           {subTab !== 'seed' && (
             <div className="mb-3 flex items-center justify-between rounded-xl border border-[#d6b276] bg-[#fff9eb] px-3 py-2">
@@ -395,12 +396,12 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Lade Globale Rangliste...
                 </div>
               ) : !user ? (
-                <p className="py-6 text-center text-xs font-bold text-[#785129]">
-                  Melde dich oben mit Google an, um die globale Rangliste zu sehen & deine Trophäen zu speichern!
+                <p className="py-6 text-center text-xs font-bold text-[#bfdbfe]">
+                  Melde dich oben mit Google an, um die globale Rangliste zu sehen!
                 </p>
               ) : leaderboard.length === 0 ? (
-                <p className="py-6 text-center text-xs font-bold text-[#785129]">
-                  Noch keine Einträge — starte einen Kampf und sichere dir Platz 1!
+                <p className="py-6 text-center text-xs font-bold text-[#bfdbfe]">
+                  Noch keine Einträge — starte einen Online-Kampf und sichere dir Platz 1!
                 </p>
               ) : (
                 leaderboard.map((row, idx) => {
@@ -410,8 +411,8 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                       key={row.uid}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
                         row.uid === user.uid
-                          ? 'border-[#2563eb] bg-[#dbeafe]'
-                          : 'border-[#e5cfa3] bg-white'
+                          ? 'border-[#60a5fa] bg-[#1e3a8a] text-white'
+                          : 'border-[#335394] bg-[#0f1d3d] text-white'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -423,23 +424,23 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                                 ? 'bg-[#cbd5e1] text-[#334155]'
                                 : idx === 2
                                   ? 'bg-[#fdba74] text-[#7c2d12]'
-                                  : 'bg-[#f3e4c3] text-[#785129]'
+                                  : 'bg-[#1e3a8a] text-[#bfdbfe]'
                           }`}
                         >
                           {idx + 1}
                         </span>
                         <div>
                           <div className="font-display text-xs font-extrabold">{row.displayName}</div>
-                          <div className="font-mono text-[9.5px] font-bold text-[#785129]">
+                          <div className="font-mono text-[9.5px] font-bold text-[#93c5fd]">
                             {row.mpMatches} Online-Matches · {winRate}% Siegquote
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 font-mono text-xs font-extrabold">
-                        <span className="flex items-center gap-0.5 text-[#b45309]">
-                          <Trophy className="h-3.5 w-3.5 text-[#f59e0b]" /> {row.mpWins}
+                        <span className="flex items-center gap-0.5 text-[#fde047]">
+                          <Trophy className="h-3.5 w-3.5 text-[#facc15]" /> {row.mpWins}
                         </span>
-                        <span className="flex items-center gap-0.5 text-[#2563eb]">
+                        <span className="flex items-center gap-0.5 text-[#93c5fd]">
                           <Crown className="h-3.5 w-3.5" /> {row.mpMatches}
                         </span>
                       </div>
@@ -453,16 +454,16 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
           {/* ── TAB C: OFFLINE FREUNDE-SEED CHALLENGE (NO INTERNET NEEDED!) ── */}
           {subTab === 'seed' && (
             <div className="space-y-2.5">
-              <p className="text-xs font-bold text-[#5c3c1b]">
+              <p className="text-xs font-bold text-[#dbeafe]">
                 Kein Internet oder ohne Login? Gebt denselben Seed-Code ein — ihr bekommt{' '}
-                <span className="text-[#c2410c]">exakt dieselben Mathe-Aufgaben</span> und vergleicht Kronen & Trefferquote!
+                <span className="text-[#fde047]">exakt dieselben Mathe-Aufgaben</span> und vergleicht Kronen & Trefferquote!
               </p>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={seedCode}
                   onChange={(e) => setSeedCode(e.target.value.toUpperCase().slice(0, 14))}
-                  className="min-w-0 flex-1 rounded-xl border-2 border-[#c49245] bg-white px-3 py-2 font-mono text-sm font-extrabold uppercase text-[#1e3a8a]"
+                  className="min-w-0 flex-1 rounded-xl border-2 border-[#60a5fa] bg-[#0b162d] px-3 py-2 font-mono text-sm font-extrabold uppercase text-white focus:border-[#fde047] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -470,7 +471,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                     sfx.playMatrixLock();
                     onStartOfflineSeed(seedCode.trim() || 'KLAUSUR-42');
                   }}
-                  className="rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] to-[#ea580c] px-4 py-2 font-display text-xs font-extrabold text-white"
+                  className="cr-btn-gold cr-stroke-sm rounded-xl px-4 py-2 font-display text-xs font-extrabold text-white"
                 >
                   Starten!
                 </button>
