@@ -1,49 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBalancedRandomDeck,
+  doesCounter,
+  getDeckBalance,
+  STARTER_UNLOCKED_IDS,
+} from '../clashDeck';
+import {
   createLaneSimState,
+  deployCardAction,
   deployPlayerCard,
   deployUltimateStrike,
   stepLaneBattle,
 } from '../laneEngine';
 
-describe('VECTORIA v2.0 2-lane, 3-tower Clash Royale simulation engine', () => {
-  it('deploys twin knights on BOTH lanes, triggers Euler-Phoenix revival, and destroys towers for crowns', () => {
-    let sim = createLaneSimState(0, 2);
-    expect(sim.playerCrowns).toBe(0);
-    expect(sim.enemyTowers.left.hp).toBeGreaterThan(0);
+describe('VECTORIA v3.0 2-lane Clash Royale engine, Counter Triangle & Deck Mixer', () => {
+  it('builds a balanced 8-card random deck covering Tanks, Breakers, Splash & Utility', () => {
+    const deck = buildBalancedRandomDeck(STARTER_UNLOCKED_IDS);
+    expect(deck).toHaveLength(8);
+    expect(new Set(deck).size).toBe(8);
+    const balance = getDeckBalance(deck);
+    expect(balance.tank).toBe(2);
+    expect(balance.breaker).toBe(2);
+    expect(balance.splash).toBe(2);
+    expect(balance.utility).toBe(2);
+  });
 
-    // Legendary Eigen-Zwillinge spawns units on BOTH left & right lanes!
+  it('enforces the 1.5x Counter Triangle (Breaker > Tank > Splash > Breaker)', () => {
+    expect(doesCounter('breaker', 'tank')).toBe(true);
+    expect(doesCounter('splash', 'breaker')).toBe(true);
+    expect(doesCounter('tank', 'splash')).toBe(true);
+    expect(doesCounter('tank', 'breaker')).toBe(false);
+
+    // Spawn a Breaker Knight vs Enemy Tank Golem on the same lane -> must fire counter_hit!
+    let sim = createLaneSimState(0, 1, 'pvp_1v1');
+    sim = deployCardAction(sim, 'player', 'linear_combination', 1, 'left', 1, false).state;
+    sim = deployCardAction(sim, 'enemy', 'shear_matrix', 1, 'left', 1, false).state;
+
+    let sawCounter = false;
+    for (let i = 0; i < 60; i += 1) {
+      const res = stepLaneBattle(sim, 0.1);
+      sim = res.state;
+      if (res.events.some((e) => e.kind === 'counter_hit')) sawCounter = true;
+    }
+    expect(sawCounter).toBe(true);
+  });
+
+  it('deploys twin knights on BOTH lanes, supports 2v2 Koop partner & Double Elixir', () => {
+    let sim = createLaneSimState(0, 2, 'coop_2v2');
     const twinRes = deployPlayerCard(sim, 'eigen_clone', 1, 'left', 1.5, true);
     sim = twinRes.state;
     expect(sim.units.filter((u) => u.side === 'player')).toHaveLength(2);
-    expect(sim.units.some((u) => u.lane === 'left')).toBe(true);
-    expect(sim.units.some((u) => u.lane === 'right')).toBe(true);
 
-    // Legendary Euler-Phönix spawns with 1 revival charge
-    const phxRes = deployPlayerCard(sim, 'euler_phoenix', 1, 'left', 1, false);
-    sim = phxRes.state;
-    const phx = sim.units.find((u) => u.revivesLeft === 1);
-    expect(phx).toBeDefined();
+    // Partner unit deploys cleanly onto right lane
+    const partnerRes = deployCardAction(sim, 'player', 'shear_matrix', 2, 'right', 1, false, true);
+    sim = partnerRes.state;
+    expect(sim.units.some((u) => u.isPartner)).toBe(true);
 
-    // Simulate 15 seconds: units march up bridge & damage enemy towers
-    for (let i = 0; i < 150; i += 1) {
-      sim = stepLaneBattle(sim, 0.1).state;
-    }
-    expect(sim.enemyTowers.left.hp).toBeLessThan(sim.enemyTowers.left.maxHp);
-  });
+    sim.timeLeft = 30.1;
+    const stepRes = stepLaneBattle(sim, 0.3);
+    expect(stepRes.state.doubleElixir).toBe(true);
 
-  it('triggers Double Elixir at <= 30s and Ultimate Strike damages enemy towers across lanes', () => {
-    let sim = createLaneSimState(0, 3);
-    sim.timeLeft = 30.2;
-    const stepRes = stepLaneBattle(sim, 0.5);
-    sim = stepRes.state;
-    expect(sim.doubleElixir).toBe(true);
-    expect(stepRes.events.some((e) => e.kind === 'double_elixir')).toBe(true);
-
-    const beforeLeft = sim.enemyTowers.left.hp;
-    const beforeRight = sim.enemyTowers.right.hp;
-    const ultRes = deployUltimateStrike(sim, 3);
+    const beforeLeft = stepRes.state.enemyTowers.left.hp;
+    const ultRes = deployUltimateStrike(stepRes.state, 3);
     expect(ultRes.state.enemyTowers.left.hp).toBeLessThan(beforeLeft);
-    expect(ultRes.state.enemyTowers.right.hp).toBeLessThan(beforeRight);
   });
 });

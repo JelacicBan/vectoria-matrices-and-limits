@@ -1,0 +1,335 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection rooms (ID: 6-char roomCode ^[A-Z2-9]{6}$) ->
+//   code (immutable == roomCode), mode ('pvp_1v1'|'coop_2v2', immutable),
+//   status ('waiting'|'playing'|'pending_finish'|'finished'),
+//   arenaIndex (int 0..5, immutable), hostUid/hostName/hostLevel (immutable),
+//   createdAt (timestamp == request.time on create, immutable),
+//   guestUid/guestName/guestLevel/startedAt (set once on waiting->playing, immutable thereafter),
+//   finishRequestedBy/winnerUid (set on playing->pending_finish, immutable on confirmation),
+//   finishedAt (timestamp == request.time on ->finished, immutable).
+// - Subcollection rooms/{roomCode}/actions/{actionId} ->
+//   senderUid (== auth.uid), kind ('card'|'ult'), cardId (1..40), cardLevel (1..99),
+//   lane ('left'|'right'), multiplier (0.4..1.6), isSuperCrit (bool), createdAt (timestamp == request.time).
+// - Collection leaderboard (ID: uid, PII-free) ->
+//   uid (immutable == doc id), displayName (1..40), mpWins (int 0..100000), mpMatches (int 0..100000),
+//   lastScoredRoomCode (string '' or 6-char roomCode), lastScoredAt (timestamp, strictly monotonic on score),
+//   updatedAt (timestamp == request.time).
+//
+// Access Matrix:
+// - rooms/{roomCode}:
+//   get: signed-in user only if non-existent, waiting, or participant (host/guest).
+//   list: host or guest only.
+//   create: signed-in host (status=='waiting', createdAt==request.time).
+//   update: (1) non-host guest joins waiting room (sets guest fields + startedAt==request.time + status=='playing');
+//           (2) participant proposes finish (playing->pending_finish, sets finishRequestedBy & valid winnerUid);
+//           (3) opposing participant confirms finish (pending_finish->finished, sets finishedAt==request.time);
+//           (4) participant self-resigns in 1v1 (playing->finished with opponent as winnerUid, sets finishedAt==request.time);
+//           (5) opposing participant rejects premature/disputed finish (pending_finish->playing, removes finishRequestedBy & winnerUid).
+//   delete: host only while status == 'waiting' (never while playing, pending_finish, or finished).
+// - rooms/{roomCode}/actions/{actionId}:
+//   get/list: room host or guest; create: room host or guest while status=='playing' or 'pending_finish'; update/delete: denied.
+// - leaderboard/{uid}:
+//   get/list: signed-in user (PII-free);
+//   create: owner only at strict baseline (mpWins==0, mpMatches==0, lastScoredRoomCode=='', lastScoredAt==timestamp.value(0));
+//   update: owner only -> displayName-only OR verified against a distinct mutually finished room where caller participated
+//           and room.finishedAt > prev.lastScoredAt (strictly monotonic, prevents replaying any old room);
+//   delete: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidRoomBase(data, roomCode) {
+      return data.code is string
+        && data.code == roomCode
+        && data.code.size() == 6
+        && data.code.matches('^[A-Z2-9]{6}$')
+        && data.mode is string
+        && (data.mode == 'pvp_1v1' || data.mode == 'coop_2v2')
+        && data.status is string
+        && (data.status == 'waiting' || data.status == 'playing' || data.status == 'pending_finish' || data.status == 'finished')
+        && data.arenaIndex is int
+        && data.arenaIndex >= 0
+        && data.arenaIndex <= 5
+        && data.hostUid is string
+        && data.hostUid.size() >= 1
+        && data.hostUid.size() <= 128
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 40
+        && data.hostLevel is int
+        && data.hostLevel >= 1
+        && data.hostLevel <= 99
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoomCreate(data, roomCode) {
+      return data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt'])
+        && data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt'])
+        && isValidRoomBase(data, roomCode)
+        && data.hostUid == request.auth.uid
+        && data.status == 'waiting'
+        && data.createdAt == request.time;
+    }
+
+    function isValidGuestFields(data) {
+      return data.guestUid is string
+        && data.guestUid.size() >= 1
+        && data.guestUid.size() <= 128
+        && data.guestName is string
+        && data.guestName.size() >= 1
+        && data.guestName.size() <= 40
+        && data.guestLevel is int
+        && data.guestLevel >= 1
+        && data.guestLevel <= 99
+        && data.startedAt is timestamp;
+    }
+
+    function isValidWinnerUid(data, prev) {
+      return data.winnerUid is string
+        && (
+          (
+            prev.mode == 'pvp_1v1'
+            && (
+              data.winnerUid == prev.hostUid
+              || (prev.get('guestUid', '') != '' && data.winnerUid == prev.get('guestUid', ''))
+            )
+          )
+          || (prev.mode == 'coop_2v2' && (data.winnerUid == 'COOP_WIN' || data.winnerUid == 'BOSS_WIN'))
+        );
+    }
+
+    function isValidRoomAction(data) {
+      return data.keys().hasAll(['senderUid', 'kind', 'cardId', 'cardLevel', 'lane', 'multiplier', 'isSuperCrit', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'kind', 'cardId', 'cardLevel', 'lane', 'multiplier', 'isSuperCrit', 'createdAt'])
+        && data.senderUid is string
+        && data.senderUid == request.auth.uid
+        && data.kind is string
+        && (data.kind == 'card' || data.kind == 'ult')
+        && data.cardId is string
+        && data.cardId.size() >= 1
+        && data.cardId.size() <= 40
+        && data.cardLevel is int
+        && data.cardLevel >= 1
+        && data.cardLevel <= 99
+        && data.lane is string
+        && (data.lane == 'left' || data.lane == 'right')
+        && data.multiplier is number
+        && data.multiplier >= 0.4
+        && data.multiplier <= 1.6
+        && data.isSuperCrit is bool
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidLeaderboardSchema(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'mpWins', 'mpMatches', 'lastScoredRoomCode', 'lastScoredAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'mpWins', 'mpMatches', 'lastScoredRoomCode', 'lastScoredAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.mpWins is int
+        && data.mpWins >= 0
+        && data.mpWins <= 100000
+        && data.mpMatches is int
+        && data.mpMatches >= 0
+        && data.mpMatches <= 100000
+        && data.mpWins <= data.mpMatches
+        && data.lastScoredRoomCode is string
+        && (data.lastScoredRoomCode == '' || data.lastScoredRoomCode.matches('^[A-Z2-9]{6}$'))
+        && data.lastScoredAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardCreate(data, uid) {
+      return isValidLeaderboardSchema(data, uid)
+        && data.mpWins == 0
+        && data.mpMatches == 0
+        && data.lastScoredRoomCode == ''
+        && data.lastScoredAt == timestamp.value(0);
+    }
+
+    function isVerifiedRoomMatch(next, prev, uid, room) {
+      return room.status == 'finished'
+        && (room.hostUid == uid || room.get('guestUid', '') == uid)
+        && room.get('finishedAt', null) is timestamp
+        && next.lastScoredAt == room.get('finishedAt', null)
+        && next.lastScoredAt > prev.lastScoredAt
+        && next.mpMatches == prev.mpMatches + 1
+        && (
+          (
+            (
+              room.get('winnerUid', '') == uid
+              || (room.mode == 'coop_2v2' && room.get('winnerUid', '') == 'COOP_WIN')
+            )
+            && next.mpWins == prev.mpWins + 1
+          )
+          || (
+            room.get('winnerUid', '') != uid
+            && room.get('winnerUid', '') != 'COOP_WIN'
+            && next.mpWins == prev.mpWins
+          )
+        );
+    }
+
+    function isVerifiedRoomScoreUpdate(next, prev, uid) {
+      return next.lastScoredRoomCode != ''
+        && next.lastScoredRoomCode != prev.lastScoredRoomCode
+        && exists(/databases/$(database)/documents/rooms/$(next.lastScoredRoomCode))
+        && isVerifiedRoomMatch(
+          next,
+          prev,
+          uid,
+          get(/databases/$(database)/documents/rooms/$(next.lastScoredRoomCode)).data
+        );
+    }
+
+    function isRoomParticipant(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && (
+          get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomCode)).data.get('guestUid', '') == request.auth.uid
+        );
+    }
+
+    function isRoomActive(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && (
+          get(/databases/$(database)/documents/rooms/$(roomCode)).data.status == 'playing'
+          || get(/databases/$(database)/documents/rooms/$(roomCode)).data.status == 'pending_finish'
+        );
+    }
+
+    match /rooms/{roomCode} {
+      allow get: if isAuthenticated()
+        && (
+          resource == null
+          || resource.data.status == 'waiting'
+          || resource.data.hostUid == request.auth.uid
+          || resource.data.get('guestUid', '') == request.auth.uid
+        );
+      allow list: if isAuthenticated()
+        && (resource.data.hostUid == request.auth.uid || resource.data.get('guestUid', '') == request.auth.uid);
+      allow create: if isAuthenticated() && isValidRoomCreate(request.resource.data, roomCode);
+      allow update: if isAuthenticated()
+        && areImmutableFieldsUnchanged(['code', 'mode', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt'])
+        && isValidRoomBase(request.resource.data, roomCode)
+        && (
+          // 1. Non-host guest joins open waiting seat -> starts match with server startedAt
+          (
+            resource.data.status == 'waiting'
+            && resource.data.get('guestUid', '') == ''
+            && request.auth.uid != resource.data.hostUid
+            && request.resource.data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && isValidGuestFields(request.resource.data)
+            && request.resource.data.guestUid == request.auth.uid
+            && request.resource.data.startedAt == request.time
+            && request.resource.data.status == 'playing'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid', 'guestName', 'guestLevel', 'startedAt', 'status'])
+          )
+          // 2. Participant proposes match result (playing -> pending_finish)
+          || (
+            resource.data.status == 'playing'
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && (resource.data.hostUid == request.auth.uid || resource.data.get('guestUid', '') == request.auth.uid)
+            && request.resource.data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid'])
+            && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid'])
+            && request.resource.data.status == 'pending_finish'
+            && request.resource.data.finishRequestedBy == request.auth.uid
+            && isValidWinnerUid(request.resource.data, resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'finishRequestedBy', 'winnerUid'])
+          )
+          // 3. Opposing participant confirms proposed result (pending_finish -> finished)
+          || (
+            resource.data.status == 'pending_finish'
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid'])
+            && (resource.data.hostUid == request.auth.uid || resource.data.get('guestUid', '') == request.auth.uid)
+            && resource.data.get('finishRequestedBy', '') != ''
+            && request.auth.uid != resource.data.get('finishRequestedBy', '')
+            && request.resource.data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid', 'finishedAt'])
+            && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid', 'finishedAt'])
+            && request.resource.data.status == 'finished'
+            && request.resource.data.finishedAt == request.time
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'finishedAt'])
+          )
+          // 4. Direct self-resignation in 1v1 (credits opponent as winnerUid immediately)
+          || (
+            resource.data.status == 'playing'
+            && resource.data.mode == 'pvp_1v1'
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && (resource.data.hostUid == request.auth.uid || resource.data.get('guestUid', '') == request.auth.uid)
+            && request.resource.data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid', 'finishedAt'])
+            && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt', 'finishRequestedBy', 'winnerUid', 'finishedAt'])
+            && request.resource.data.status == 'finished'
+            && request.resource.data.finishRequestedBy == request.auth.uid
+            && request.resource.data.winnerUid != request.auth.uid
+            && isValidWinnerUid(request.resource.data, resource.data)
+            && request.resource.data.finishedAt == request.time
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'finishRequestedBy', 'winnerUid', 'finishedAt'])
+          )
+          // 5. Opposing participant rejects premature or disputed finish proposal (pending_finish -> playing)
+          || (
+            resource.data.status == 'pending_finish'
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && (resource.data.hostUid == request.auth.uid || resource.data.get('guestUid', '') == request.auth.uid)
+            && resource.data.get('finishRequestedBy', '') != ''
+            && request.auth.uid != resource.data.get('finishRequestedBy', '')
+            && request.resource.data.keys().hasAll(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && request.resource.data.keys().hasOnly(['code', 'mode', 'status', 'arenaIndex', 'hostUid', 'hostName', 'hostLevel', 'createdAt', 'guestUid', 'guestName', 'guestLevel', 'startedAt'])
+            && request.resource.data.status == 'playing'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'finishRequestedBy', 'winnerUid'])
+          )
+        );
+      allow delete: if isAuthenticated()
+        && resource.data.hostUid == request.auth.uid
+        && resource.data.status == 'waiting';
+
+      match /actions/{actionId} {
+        allow get, list: if isAuthenticated() && isRoomParticipant(roomCode);
+        allow create: if isAuthenticated()
+          && isRoomParticipant(roomCode)
+          && isRoomActive(roomCode)
+          && isValidRoomAction(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    match /leaderboard/{uid} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(uid) && isValidLeaderboardCreate(request.resource.data, uid);
+      allow update: if isOwner(uid)
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidLeaderboardSchema(request.resource.data, uid)
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'mpWins', 'mpMatches', 'lastScoredRoomCode', 'lastScoredAt', 'updatedAt'])
+            && isVerifiedRoomScoreUpdate(request.resource.data, resource.data, uid)
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

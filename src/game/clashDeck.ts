@@ -2,6 +2,7 @@ import type { DeckArchetype } from './types';
 import type { TaskTopic } from '../math/taskGenerator';
 
 export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type CounterClass = 'tank' | 'breaker' | 'splash' | 'utility';
 export type CardDeployKind =
   | 'troop'
   | 'tank_troop'
@@ -18,8 +19,10 @@ export interface ClashCardMeta {
   shortName: string;
   discipline: 'linalg' | 'analysis';
   rarity: CardRarity;
+  counterClass: CounterClass;
   deployKind: CardDeployKind;
   topicLabel: string;
+  artPath: string;
   emoji: string;
   elixir: number;
   baseDamage: number;
@@ -27,6 +30,48 @@ export interface ClashCardMeta {
   unitHp: number;
   unitSpeed: number; // arena units per second (0..100 lane)
   flavor: string;
+}
+
+export const COUNTER_INFO: Record<
+  CounterClass,
+  { label: string; short: string; emoji: string; beats: CounterClass | null; beatsText: string; badgeCls: string }
+> = {
+  tank: {
+    label: 'Tank',
+    short: 'TANK',
+    emoji: '🛡️',
+    beats: 'splash',
+    beatsText: 'Stark gegen 🔥 Fläche · Schwach gegen 🗡️ Brecher',
+    badgeCls: 'bg-[#1d4ed8] text-white',
+  },
+  breaker: {
+    label: 'Brecher',
+    short: 'BRECH',
+    emoji: '🗡️',
+    beats: 'tank',
+    beatsText: 'Kontert 🛡️ Tanks (×1.5!) · Schwach gegen 🔥 Fläche',
+    badgeCls: 'bg-[#0891b2] text-white',
+  },
+  splash: {
+    label: 'Fläche',
+    short: 'FLÄCH',
+    emoji: '🔥',
+    beats: 'breaker',
+    beatsText: 'Kontert 🗡️ Brecher & Schwärme (×1.5!) · Geblockt von 🛡️ Tanks',
+    badgeCls: 'bg-[#ea580c] text-white',
+  },
+  utility: {
+    label: 'Schutz',
+    short: 'SCHUTZ',
+    emoji: '🔮',
+    beats: null,
+    beatsText: 'Schützt & heilt Türme oder löst Sofort-Blitzkonter aus',
+    badgeCls: 'bg-[#15803d] text-white',
+  },
+};
+
+export function doesCounter(attacker: CounterClass, defender: CounterClass): boolean {
+  return COUNTER_INFO[attacker].beats === defender;
 }
 
 export const CLASH_CARDS: Record<string, ClashCardMeta> = {
@@ -37,15 +82,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Ritter',
     discipline: 'linalg',
     rarity: 'common',
+    counterClass: 'breaker',
     deployKind: 'troop',
     topicLabel: 'Vektoren',
+    artPath: './art/unit_knight.webp',
     emoji: '⚔️',
     elixir: 2,
-    baseDamage: 18,
+    baseDamage: 19,
     baseShield: 0,
-    unitHp: 46,
+    unitHp: 48,
     unitSpeed: 18,
-    flavor: 'Flinker Ritter, der schnell zur Brücke sprintet.',
+    flavor: 'Flinker Brecher — zerlegt gegnerische Tanks mit ×1,5 Konter!',
   },
   subspace_shield: {
     id: 'subspace_shield',
@@ -53,15 +100,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Schild',
     discipline: 'linalg',
     rarity: 'common',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Blitz-Check',
+    artPath: './art/spell_shield.webp',
     emoji: '🛡️',
     elixir: 2,
     baseDamage: 0,
     baseShield: 26,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: '2-Sekunden Wahr/Falsch-Konter! Schützt deine Türme.',
+    flavor: '2-Sekunden Wahr/Falsch-Check! Panzert deinen Turm sofort.',
   },
   rank_restore: {
     id: 'rank_restore',
@@ -69,15 +118,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Wächter',
     discipline: 'linalg',
     rarity: 'common',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Blitz-Check',
+    artPath: './art/spell_shield.webp',
     emoji: '🏰',
     elixir: 2,
     baseDamage: 12,
     baseShield: 18,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Blitz-Check: Heilt Turm-Schild & kontert Gegner.',
+    flavor: 'Blitz-Check: Gibt Schild & feuert Abwehr-Blitz auf Gegner!',
   },
   shear_matrix: {
     id: 'shear_matrix',
@@ -85,79 +136,89 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Golem',
     discipline: 'linalg',
     rarity: 'rare',
+    counterClass: 'tank',
     deployKind: 'tank_troop',
     topicLabel: 'Matrizen',
+    artPath: './art/unit_golem.webp',
     emoji: '🗿',
     elixir: 3,
     baseDamage: 22,
     baseShield: 6,
-    unitHp: 82,
+    unitHp: 90,
     unitSpeed: 12,
-    flavor: 'Zäher Tank mit hohen HP — blockt Gegner-Wellen.',
+    flavor: 'Massiver Tank — fängt Magier & Turmpfeile souverän ab!',
   },
   rotation_matrix: {
     id: 'rotation_matrix',
-    name: 'Wirbel-Klinge',
+    name: 'Wirbel-Magier',
     shortName: 'Wirbel',
     discipline: 'linalg',
     rarity: 'rare',
+    counterClass: 'splash',
     deployKind: 'splash_troop',
     topicLabel: 'Matrizen',
+    artPath: './art/unit_mage.webp',
     emoji: '🌀',
     elixir: 3,
-    baseDamage: 20,
-    baseShield: 10,
+    baseDamage: 21,
+    baseShield: 8,
     unitHp: 56,
-    unitSpeed: 17,
-    flavor: 'Wirbelt Gegner auf der Brücke mit Flächenschaden weg.',
+    unitSpeed: 16,
+    flavor: 'Flächen-Konter gegen schnelle Brecher & Kobold-Wellen!',
   },
   scaling_matrix: {
     id: 'scaling_matrix',
-    name: 'Kraft-Lanze',
+    name: 'Kraft-Ritter',
     shortName: 'Lanze',
     discipline: 'linalg',
     rarity: 'rare',
+    counterClass: 'breaker',
     deployKind: 'troop',
     topicLabel: 'Matrizen',
+    artPath: './art/unit_knight.webp',
     emoji: '💎',
     elixir: 3,
     baseDamage: 28,
     baseShield: 0,
-    unitHp: 54,
+    unitHp: 56,
     unitSpeed: 19,
-    flavor: 'Hoher Einzelschaden — knackt Türme rasant.',
+    flavor: 'Schwerer Tank-Brecher mit hohem Einzelschaden!',
   },
   inverse_matrix: {
     id: 'inverse_matrix',
-    name: 'Umkehr-Paladin',
-    shortName: 'Paladin',
+    name: 'Umkehr-Koloss',
+    shortName: 'Koloss',
     discipline: 'linalg',
     rarity: 'epic',
+    counterClass: 'tank',
     deployKind: 'tank_troop',
     topicLabel: 'Det ≠ 0',
+    artPath: './art/unit_golem.webp',
     emoji: '🔁',
     elixir: 4,
     baseDamage: 28,
     baseShield: 16,
-    unitHp: 94,
-    unitSpeed: 13,
-    flavor: 'Starker Tank + sofortiger Turm-Schild!',
+    unitHp: 105,
+    unitSpeed: 12.5,
+    flavor: 'Mächtiger Front-Tank + sofortiger Turm-Schild!',
   },
   determinant_burst: {
     id: 'determinant_burst',
-    name: 'Det-Explosion',
+    name: 'Det-Meteor',
     shortName: 'Det-Stoß',
     discipline: 'linalg',
     rarity: 'rare',
+    counterClass: 'splash',
     deployKind: 'spell_bolt',
     topicLabel: 'Determinante',
+    artPath: './art/spell_meteor.webp',
     emoji: '💥',
     elixir: 4,
     baseDamage: 38,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Direkter Turm-Zauber — trifft sofort ohne Laufzeit!',
+    flavor: 'Sofortiger Flächen-Zauber auf Feinde & gegnerischen Turm!',
   },
   eigen_strike: {
     id: 'eigen_strike',
@@ -165,31 +226,35 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Eigenwert',
     discipline: 'linalg',
     rarity: 'epic',
+    counterClass: 'splash',
     deployKind: 'lane_laser',
     topicLabel: 'Eigenwerte',
+    artPath: './art/spell_meteor.webp',
     emoji: '🎯',
     elixir: 5,
     baseDamage: 46,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Durchschlägt die GANZE Spur bis zum Turm!',
+    flavor: 'Durchschlägt die GANZE Spur bis zum gegnerischen Turm!',
   },
   gram_schmidt: {
     id: 'gram_schmidt',
-    name: 'Ortho-Kleriker',
+    name: 'Ortho-Schild',
     shortName: 'Ortho',
     discipline: 'linalg',
     rarity: 'rare',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Vektoren',
+    artPath: './art/spell_shield.webp',
     emoji: '✨',
     elixir: 3,
     baseDamage: 12,
     baseShield: 28,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Riesiger Turm-Schild + Konter-Blitz!',
+    flavor: 'Riesiger Turm-Schild + Gegen-Blitz auf Angreifer!',
   },
 
   // ── ANALYSIS (GOLD) ────────────────────────────────────────
@@ -199,15 +264,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Späher',
     discipline: 'analysis',
     rarity: 'common',
+    counterClass: 'breaker',
     deployKind: 'troop',
     topicLabel: 'Extrema',
+    artPath: './art/unit_knight.webp',
     emoji: '⚡',
     elixir: 2,
-    baseDamage: 19,
+    baseDamage: 20,
     baseShield: 0,
-    unitHp: 42,
+    unitHp: 44,
     unitSpeed: 21,
-    flavor: 'Blitzschneller Läufer für Druck auf der freien Spur!',
+    flavor: 'Schneller Brecher für plötzlichen Druck auf der freien Spur!',
   },
   monotonic_bound: {
     id: 'monotonic_bound',
@@ -215,15 +282,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Wall',
     discipline: 'analysis',
     rarity: 'common',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Blitz-Check',
+    artPath: './art/spell_shield.webp',
     emoji: '🧱',
     elixir: 2,
     baseDamage: 0,
     baseShield: 26,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: '2-Sekunden Wahr/Falsch-Check für starken Schild!',
+    flavor: '2-Sekunden Wahr/Falsch-Check für sofortigen Turm-Wall!',
   },
   differentiate: {
     id: 'differentiate',
@@ -231,15 +300,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: "Magier f'",
     discipline: 'analysis',
     rarity: 'rare',
-    deployKind: 'troop',
+    counterClass: 'splash',
+    deployKind: 'splash_troop',
     topicLabel: 'Ableitung',
+    artPath: './art/unit_mage.webp',
     emoji: '📈',
     elixir: 3,
-    baseDamage: 26,
+    baseDamage: 25,
     baseShield: 0,
-    unitHp: 50,
-    unitSpeed: 16,
-    flavor: 'Feuert scharfe Tangenten-Geschosse auf Gegner & Türme.',
+    unitHp: 52,
+    unitSpeed: 15.5,
+    flavor: 'Arkaner Flächen-Magier — fegt schnelle Gegner weg!',
   },
   geometric_series: {
     id: 'geometric_series',
@@ -247,15 +318,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Salve',
     discipline: 'analysis',
     rarity: 'rare',
+    counterClass: 'splash',
     deployKind: 'spell_bolt',
     topicLabel: 'Reihen',
+    artPath: './art/spell_meteor.webp',
     emoji: '🔥',
     elixir: 3,
     baseDamage: 30,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Sofortiger Feuerball-Regen auf Feinde & Turm!',
+    flavor: 'Feuerball-Regen auf Feinde & Turm!',
   },
   epsilon_delta_ward: {
     id: 'epsilon_delta_ward',
@@ -263,15 +336,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'ε-δ Schild',
     discipline: 'analysis',
     rarity: 'rare',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Stetigkeit',
+    artPath: './art/spell_shield.webp',
     emoji: '🔮',
     elixir: 3,
     baseDamage: 10,
     baseShield: 30,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Heilt & panzert deinen Turm mit Stetigkeit!',
+    flavor: 'Starke Stetigkeits-Barriere + Konter-Funken!',
   },
   ivt_strike: {
     id: 'ivt_strike',
@@ -279,15 +354,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Speer',
     discipline: 'analysis',
     rarity: 'rare',
+    counterClass: 'breaker',
     deployKind: 'troop',
     topicLabel: 'ZWS',
+    artPath: './art/unit_knight.webp',
     emoji: '🗡️',
     elixir: 3,
     baseDamage: 27,
     baseShield: 6,
-    unitHp: 54,
+    unitHp: 56,
     unitSpeed: 18,
-    flavor: 'Durchbricht feindliche Linien & Türme direkt!',
+    flavor: 'Durchbricht feindliche Tanks mit gezieltem Stoß!',
   },
   limit_surge: {
     id: 'limit_surge',
@@ -295,15 +372,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Komet',
     discipline: 'analysis',
     rarity: 'epic',
+    counterClass: 'splash',
     deployKind: 'spell_bolt',
     topicLabel: 'Grenzwert',
+    artPath: './art/spell_meteor.webp',
     emoji: '☄️',
     elixir: 4,
     baseDamage: 40,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'Einschlag-Komet mit riesigem Turm-Schaden!',
+    flavor: 'Gewaltiger Grenzwert-Komet auf Spur & Turm!',
   },
   extrema_hunter: {
     id: 'extrema_hunter',
@@ -311,8 +390,10 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Meteor',
     discipline: 'analysis',
     rarity: 'epic',
+    counterClass: 'splash',
     deployKind: 'spell_bolt',
     topicLabel: "f'(x)=0",
+    artPath: './art/spell_meteor.webp',
     emoji: '🌋',
     elixir: 5,
     baseDamage: 48,
@@ -322,22 +403,24 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     flavor: 'Vernichtet ganze Wellen & zerschmettert Türme!',
   },
 
-  // ── 6 NEUE LEGENDÄRE & EPISCHE v2.0 KARTEN! ────────────────
+  // ── 6 LEGENDÄRE & EPISCHE KARTEN ───────────────────────────
   gauss_cannon: {
     id: 'gauss_cannon',
     name: 'Gauß-Kanone',
     shortName: 'Gauß',
     discipline: 'linalg',
     rarity: 'epic',
+    counterClass: 'splash',
     deployKind: 'lane_laser',
     topicLabel: '3×3 Det',
+    artPath: './art/spell_meteor.webp',
     emoji: '🔫',
     elixir: 4,
     baseDamage: 40,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'EPISCH: Eliminations-Laser fegt die GANZE Spur leer!',
+    flavor: 'EPISCH: Eliminations-Laser räumt die GANZE Spur leer!',
   },
   lhopital_bolt: {
     id: 'lhopital_bolt',
@@ -345,15 +428,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Hôpital',
     discipline: 'analysis',
     rarity: 'epic',
+    counterClass: 'breaker',
     deployKind: 'spell_bolt',
-    topicLabel: "0/0 Pro",
+    topicLabel: '0/0 Pro',
+    artPath: './art/spell_meteor.webp',
     emoji: '🌩️',
     elixir: 3,
     baseDamage: 34,
     baseShield: 0,
     unitHp: 0,
     unitSpeed: 0,
-    flavor: 'EPISCH: Sofortiger Hochspannungs-Schlag auf den Turm!',
+    flavor: 'EPISCH: Präziser Blitz-Treffer gegen schwere Tanks & Türme!',
   },
   cauchy_wall: {
     id: 'cauchy_wall',
@@ -361,8 +446,10 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Cauchy',
     discipline: 'analysis',
     rarity: 'epic',
+    counterClass: 'utility',
     deployKind: 'tower_shield',
     topicLabel: 'Blitz-Check',
+    artPath: './art/spell_shield.webp',
     emoji: '🏛️',
     elixir: 3,
     baseDamage: 0,
@@ -377,15 +464,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Phönix',
     discipline: 'analysis',
     rarity: 'legendary',
+    counterClass: 'breaker',
     deployKind: 'phoenix',
     topicLabel: 'e^iπ + 1',
+    artPath: './art/unit_phoenix.webp',
     emoji: '🦅',
     elixir: 4,
     baseDamage: 34,
     baseShield: 0,
-    unitHp: 74,
+    unitHp: 76,
     unitSpeed: 20,
-    flavor: 'LEGENDÄR: Schneller Feuervogel — steht 1× aus der Asche auf!',
+    flavor: 'LEGENDÄR: Fliegender Tank-Brecher — steht 1× aus der Asche auf!',
   },
   taylor_dragon: {
     id: 'taylor_dragon',
@@ -393,15 +482,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Drache',
     discipline: 'analysis',
     rarity: 'legendary',
+    counterClass: 'splash',
     deployKind: 'splash_troop',
     topicLabel: 'Kettenregel',
+    artPath: './art/unit_dragon.webp',
     emoji: '🐉',
     elixir: 5,
     baseDamage: 42,
     baseShield: 0,
-    unitHp: 96,
+    unitHp: 98,
     unitSpeed: 15,
-    flavor: 'LEGENDÄR: Mächtiger Drache mit Flächenfeuer auf der Spur!',
+    flavor: 'LEGENDÄR: Mächtiger Feuerdrache mit gewaltigem Flächenschaden!',
   },
   eigen_clone: {
     id: 'eigen_clone',
@@ -409,15 +500,17 @@ export const CLASH_CARDS: Record<string, ClashCardMeta> = {
     shortName: 'Zwillinge',
     discipline: 'linalg',
     rarity: 'legendary',
+    counterClass: 'breaker',
     deployKind: 'twin_troop',
     topicLabel: 'Eigenwerte',
+    artPath: './art/unit_knight.webp',
     emoji: '👥',
     elixir: 3,
     baseDamage: 24,
     baseShield: 0,
     unitHp: 58,
     unitSpeed: 19,
-    flavor: 'LEGENDÄR: Spawnt ZWEI Ritter gleichzeitig auf BEIDEN Spuren!',
+    flavor: 'LEGENDÄR: Spawnt ZWEI Ritter gleichzeitig auf BEIDEN Brücken!',
   },
 };
 
@@ -431,37 +524,76 @@ export const STARTER_UNLOCKED_IDS = ALL_CLASH_CARD_IDS.filter(
 export const PRESET_DECKS: Record<DeckArchetype, string[]> = {
   spectral_vanguard: [
     'linear_combination',
-    'subspace_shield',
-    'rank_restore',
     'shear_matrix',
     'rotation_matrix',
+    'subspace_shield',
     'scaling_matrix',
+    'inverse_matrix',
     'gauss_cannon',
-    'eigen_strike',
+    'gram_schmidt',
   ],
   series_architect: [
     'domain_shift',
-    'monotonic_bound',
     'differentiate',
+    'monotonic_bound',
     'geometric_series',
+    'ivt_strike',
     'cauchy_wall',
     'lhopital_bolt',
     'limit_surge',
-    'extrema_hunter',
   ],
   mixed_exam: [
     'linear_combination',
-    'subspace_shield',
+    'shear_matrix',
     'differentiate',
-    'lhopital_bolt',
-    'rotation_matrix',
-    'cauchy_wall',
+    'subspace_shield',
+    'ivt_strike',
+    'inverse_matrix',
     'gauss_cannon',
-    'limit_surge',
+    'cauchy_wall',
   ],
 };
 
-// ── 6 THEMATISCHE TROPHÄEN-ARENEN (0 → 1000 🏆) ─────────────────────────────
+/**
+ * 1-Tap Smart Deck Mixer: builds a balanced 8-card Clash Royale deck
+ * covering all 4 counter roles (Tanks, Breakers, Splash, Shields) from unlocked cards!
+ */
+export function buildBalancedRandomDeck(unlockedIds: string[]): string[] {
+  const valid = unlockedIds.filter((id) => Boolean(CLASH_CARDS[id]));
+  const pickFrom = (role: CounterClass, count: number, used: Set<string>): string[] => {
+    const candidates = valid.filter((id) => !used.has(id) && CLASH_CARDS[id].counterClass === role);
+    const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+    const chosen = shuffled.slice(0, count);
+    chosen.forEach((id) => used.add(id));
+    return chosen;
+  };
+
+  const used = new Set<string>();
+  const deck: string[] = [
+    ...pickFrom('tank', 2, used),
+    ...pickFrom('breaker', 2, used),
+    ...pickFrom('splash', 2, used),
+    ...pickFrom('utility', 2, used),
+  ];
+
+  // Fill up to 8 if a category had fewer than 2 unlocked
+  const rest = valid.filter((id) => !used.has(id)).sort(() => Math.random() - 0.5);
+  while (deck.length < 8 && rest.length > 0) {
+    deck.push(rest.shift()!);
+  }
+  return deck.slice(0, 8);
+}
+
+export function getDeckBalance(deckIds: string[]): Record<CounterClass, number> {
+  const counts: Record<CounterClass, number> = { tank: 0, breaker: 0, splash: 0, utility: 0 };
+  for (const id of deckIds) {
+    const c = CLASH_CARDS[id];
+    if (c) counts[c.counterClass] += 1;
+  }
+  return counts;
+}
+
+// ── 6 THEMATISCHE TROPHÄEN-ARENEN (0 → 550+ 🏆) ─────────────────────────────
 
 export interface ArenaDef {
   index: number;
@@ -483,11 +615,11 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Kristall-Golem',
     bossArt: './art/boss_determinant.webp',
     minTrophies: 0,
-    towerHp: 72,
-    kingHp: 115,
-    minionIntervalSec: 7.5,
+    towerHp: 76,
+    kingHp: 120,
+    minionIntervalSec: 7.4,
     rewardGold: 55,
-    tagline: 'Perfekt zum Aufwärmen — lerne deine 2 Brücken kennen!',
+    tagline: 'Meistere das Konter-Dreieck: 🛡️ Tank ↔ 🗡️ Brecher ↔ 🔥 Fläche!',
   },
   {
     index: 1,
@@ -495,11 +627,11 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Determinanten-Koloss',
     bossArt: './art/boss_determinant.webp',
     minTrophies: 60,
-    towerHp: 88,
-    kingHp: 140,
-    minionIntervalSec: 6.6,
+    towerHp: 90,
+    kingHp: 145,
+    minionIntervalSec: 6.5,
     rewardGold: 75,
-    tagline: 'Schickt zähe Nullraum-Golems auf beide Spuren!',
+    tagline: 'Schickt schwere Magma-Golems (Tank) — kontere mit Rittern!',
   },
   {
     index: 2,
@@ -507,11 +639,11 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Uhrwerk-Djinn',
     bossArt: './art/boss_series.webp',
     minTrophies: 140,
-    towerHp: 102,
-    kingHp: 162,
-    minionIntervalSec: 5.9,
+    towerHp: 105,
+    kingHp: 168,
+    minionIntervalSec: 5.8,
     rewardGold: 95,
-    tagline: 'Schnelle Divergenz-Funken — nutze Flächenzauber!',
+    tagline: 'Flotte Feuer-Kobolde (Brecher) — feg sie mit Magiern & Lasern weg!',
   },
   {
     index: 3,
@@ -519,9 +651,9 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Himmelstitan',
     bossArt: './art/boss_warden.webp',
     minTrophies: 240,
-    towerHp: 118,
-    kingHp: 185,
-    minionIntervalSec: 5.3,
+    towerHp: 120,
+    kingHp: 192,
+    minionIntervalSec: 5.2,
     rewardGold: 120,
     tagline: 'Schaltet Klausur-Profi-Aufgaben (L’Hôpital & 3×3) frei!',
   },
@@ -531,11 +663,11 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Spektral-Kaiser',
     bossArt: './art/boss_series.webp',
     minTrophies: 380,
-    towerHp: 135,
-    kingHp: 215,
-    minionIntervalSec: 4.8,
+    towerHp: 138,
+    kingHp: 220,
+    minionIntervalSec: 4.7,
     rewardGold: 150,
-    tagline: 'Hohes Tempo — nur echte Super-Crit-Ketten bestehen!',
+    tagline: 'Hohes Tempo auf beiden Brücken — Super-Crits entscheiden!',
   },
   {
     index: 5,
@@ -543,9 +675,9 @@ export const ARENAS: ArenaDef[] = [
     bossName: 'Großmeister Cauchy-Gauß',
     bossArt: './art/boss_warden.webp',
     minTrophies: 550,
-    towerHp: 155,
-    kingHp: 250,
-    minionIntervalSec: 4.4,
+    towerHp: 160,
+    kingHp: 260,
+    minionIntervalSec: 4.3,
     rewardGold: 200,
     tagline: 'Die ultimative LinAlg-1 & Analysis-1 Meisterprüfung!',
   },
@@ -583,9 +715,9 @@ export interface PlayerProfile {
   trophies: number;
   xp: number;
   level: number;
-  elo: number; // Adaptive Klausur difficulty rating (1000 baseline)
+  elo: number;
   selectedHero: DeckArchetype;
-  activeDeck: string[]; // Always 8 cards
+  activeDeck: string[];
   unlockedCards: string[];
   cardLevels: Record<string, number>;
   cardCopies: Record<string, number>;
@@ -730,18 +862,21 @@ export function rollChestLoot(
   profile: PlayerProfile,
 ): { gold: number; cards: { cardId: string; count: number; isNewLegendary: boolean }[] } {
   const gold =
-    tier === 'magic' ? 120 + Math.floor(Math.random() * 50) : tier === 'gold' ? 75 + Math.floor(Math.random() * 35) : 35 + Math.floor(Math.random() * 20);
+    tier === 'magic'
+      ? 120 + Math.floor(Math.random() * 50)
+      : tier === 'gold'
+        ? 75 + Math.floor(Math.random() * 35)
+        : 35 + Math.floor(Math.random() * 20);
 
   const lockedLegendaries = LEGENDARY_IDS.filter((id) => !profile.unlockedCards.includes(id));
   const cards: { cardId: string; count: number; isNewLegendary: boolean }[] = [];
 
-  // Magic chest guarantees a Legendary unlock if any remain; Gold chest has 45% chance!
   if (lockedLegendaries.length > 0 && (tier === 'magic' || (tier === 'gold' && Math.random() < 0.45))) {
     const leg = lockedLegendaries[Math.floor(Math.random() * lockedLegendaries.length)];
     cards.push({ cardId: leg, count: 1, isNewLegendary: true });
   }
 
-  const slots = tier === 'magic' ? 3 : tier === 'gold' ? 2 : 2;
+  const slots = tier === 'magic' ? 3 : 2;
   const pool = [...profile.unlockedCards];
   for (let i = 0; i < slots; i += 1) {
     if (pool.length === 0) break;

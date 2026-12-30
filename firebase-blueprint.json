@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "MultiplayerRoom": {
+      "title": "Multiplayer Room",
+      "description": "Live 1v1 PvP or 2v2 Koop Raid room with two-party finish confirmation and server timestamps.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 6, "pattern": "^[A-Z2-9]{6}$" },
+        "mode": { "type": "string", "pattern": "^(pvp_1v1|coop_2v2)$" },
+        "status": { "type": "string", "pattern": "^(waiting|playing|pending_finish|finished)$" },
+        "arenaIndex": { "type": "integer" },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 40 },
+        "hostLevel": { "type": "integer" },
+        "guestUid": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 40 },
+        "guestLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "finishRequestedBy": { "type": "string", "maxLength": 128 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "finishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "mode", "status", "arenaIndex", "hostUid", "hostName", "hostLevel", "createdAt"]
+    },
+    "RoomAction": {
+      "title": "Room Card Action",
+      "description": "Single append-only realtime card or ultimate event using Firestore serverTimestamp.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "pattern": "^(card|ult)$" },
+        "cardId": { "type": "string", "maxLength": 40 },
+        "cardLevel": { "type": "integer" },
+        "lane": { "type": "string", "pattern": "^(left|right)$" },
+        "multiplier": { "type": "number" },
+        "isSuperCrit": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "kind", "cardId", "cardLevel", "lane", "multiplier", "isSuperCrit", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Global Multiplayer Leaderboard Entry",
+      "description": "PII-free competitive standing verified against mutually confirmed finished rooms with monotonic replay protection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 40 },
+        "mpWins": { "type": "integer" },
+        "mpMatches": { "type": "integer" },
+        "lastScoredRoomCode": { "type": "string", "maxLength": 6 },
+        "lastScoredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "mpWins", "mpMatches", "lastScoredRoomCode", "lastScoredAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": "MultiplayerRoom",
+      "description": "Live multiplayer rooms for 1v1 duels and 2v2 Koop raids."
+    },
+    "/rooms/{roomCode}/actions/{actionId}": {
+      "schema": "RoomAction",
+      "description": "Append-only realtime card & ultimate plays with serverTimestamp ordering."
+    },
+    "/leaderboard/{uid}": {
+      "schema": "LeaderboardEntry",
+      "description": "PII-free global multiplayer standings backed by verified room outcomes."
+    }
+  }
+}

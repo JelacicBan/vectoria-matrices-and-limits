@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import { sfx } from './audio/sfx';
 import { ClashBattle, type BattleResultPayload } from './components/ClashBattle';
 import { ClashHome } from './components/ClashHome';
+import { subscribeAuth } from './firebase/client';
 import {
   ARENAS,
   loadPlayerProfile,
   savePlayerProfile,
   type PlayerProfile,
 } from './game/clashDeck';
+import { ensureLeaderboardProfile, type MultiplayerRoom } from './game/multiplayerService';
 import {
   loadMissedTopics,
   pickWeakestTopic,
@@ -18,15 +21,21 @@ import {
 import type { TaskTopic } from './math/taskGenerator';
 
 export function App() {
+  const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadPlayerProfile());
   const [missedTopics, setMissedTopics] = useState<MissedTopicRecord[]>(() => loadMissedTopics());
   const [mode, setMode] = useState<'home' | 'battle'>('home');
   const [selectedArena, setSelectedArena] = useState(0);
   const [activeSeed, setActiveSeed] = useState<string | null>(null);
   const [activeRevengeTopic, setActiveRevengeTopic] = useState<TaskTopic | null>(null);
+  const [activeLiveRoom, setActiveLiveRoom] = useState<MultiplayerRoom | null>(null);
   const [battleKey, setBattleKey] = useState(1);
   const [audioOn, setAudioOn] = useState(true);
   const [musicOn, setMusicOn] = useState(() => profile.musicOn);
+
+  useEffect(() => {
+    return subscribeAuth((u) => setUser(u));
+  }, []);
 
   useEffect(() => {
     sfx.enabled = audioOn;
@@ -62,7 +71,6 @@ export function App() {
 
   const handleBattleFinish = useCallback(
     (result: BattleResultPayload) => {
-      // Update Spaced-Repetition Fehler-Rache store
       setMissedTopics((prev) => {
         let next = prev;
         for (const item of result.topicOutcomes) {
@@ -106,7 +114,7 @@ export function App() {
           return { ...q, progress: Math.min(q.target, q.progress + inc) };
         });
 
-        return {
+        const updated: PlayerProfile = {
           ...prev,
           gold: prev.gold + result.goldEarned,
           crowns: prev.crowns + result.crowns,
@@ -120,9 +128,15 @@ export function App() {
           quests: nextQuests,
           topicStats: mergedTopics,
         };
+
+        // Ensure baseline online leaderboard entry if signed in (scores update via verified MP rooms)
+        if (user) {
+          ensureLeaderboardProfile().catch(() => {});
+        }
+        return updated;
       });
     },
-    [handleUpdateProfile],
+    [handleUpdateProfile, user],
   );
 
   const weakestTopic = pickWeakestTopic(missedTopics);
@@ -131,6 +145,7 @@ export function App() {
     <div className="h-[100dvh] w-full overflow-hidden bg-[#1a1008]">
       {mode === 'home' ? (
         <ClashHome
+          user={user}
           profile={profile}
           selectedArena={selectedArena}
           weakestTopic={weakestTopic}
@@ -143,6 +158,7 @@ export function App() {
           onStartBattle={(opts) => {
             setActiveSeed(opts?.seedCode ?? null);
             setActiveRevengeTopic(opts?.revengeTopic ?? null);
+            setActiveLiveRoom(opts?.liveRoom ?? null);
             setBattleKey((k) => k + 1);
             setMode('battle');
           }}
@@ -152,7 +168,9 @@ export function App() {
         <ClashBattle
           key={`battle_${selectedArena}_${battleKey}`}
           profile={profile}
-          arenaIndex={selectedArena}
+          arenaIndex={activeLiveRoom ? activeLiveRoom.arenaIndex : selectedArena}
+          battleMode={activeLiveRoom ? activeLiveRoom.mode : 'solo'}
+          liveRoom={activeLiveRoom}
           seedCode={activeSeed}
           revengeTopic={activeRevengeTopic}
           audioOn={audioOn}
@@ -161,11 +179,13 @@ export function App() {
           onExit={() => {
             setActiveSeed(null);
             setActiveRevengeTopic(null);
+            setActiveLiveRoom(null);
             setMode('home');
           }}
           onNextArena={() => {
             setActiveSeed(null);
             setActiveRevengeTopic(null);
+            setActiveLiveRoom(null);
             setSelectedArena((a) => Math.min(ARENAS.length - 1, a + 1));
             setBattleKey((k) => k + 1);
           }}
