@@ -45,24 +45,25 @@ export const Card: React.FC<CardProps> = ({
       ? 'card-vellum-linalg'
       : 'card-vellum-analysis';
 
+  // Hearthstone Mana Gem / Clash Royale Elixir Orb!
   const costBadgeCls = !canPlay
-    ? 'border-[#9e3333] bg-[#301010] text-[#f5a3a3]'
-    : upgraded
-      ? 'border-[#f0cf7d] bg-[#3a280e] text-[#fff0c2]'
-      : isLinAlg
-        ? 'border-[#65c6bf] bg-[#132b2a] text-[#bff5f0]'
-        : 'border-[#d99b44] bg-[#33210d] text-[#fce0ad]';
+    ? 'border-[#b91c1c] bg-gradient-to-b from-[#ef4444] to-[#991b1b] text-white'
+    : 'border-[#fef08a] bg-gradient-to-b from-[#38bdf8] via-[#2563eb] to-[#1d4ed8] text-white shadow-[0_2px_6px_rgba(37,99,235,0.65)]';
+
+  const bannerCls = isLinAlg
+    ? 'bg-gradient-to-r from-[#1d5fb8] via-[#2b7be0] to-[#1d5fb8] text-white'
+    : 'bg-gradient-to-r from-[#b85d12] via-[#e08624] to-[#b85d12] text-white';
 
   const previewCls =
     preview?.tone === 'gold'
-      ? 'border-[#e8c47a] bg-[#38270c] text-[#fff0bd]'
+      ? 'border-[#d97706] bg-gradient-to-r from-[#fef08a] to-[#fde047] text-[#78350f]'
       : preview?.tone === 'emerald'
-        ? 'border-[#49b87c] bg-[#112e1e] text-[#a9f5cb]'
+        ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
         : preview?.tone === 'crimson'
-          ? 'border-[#c93b3b] bg-[#331010] text-[#ffbdbd]'
+          ? 'border-[#b91c1c] bg-[#fee2e2] text-[#7f1d1d]'
           : isLinAlg
-            ? 'border-[#4ab3ad]/60 bg-[#112424] text-[#b4ebe7]'
-            : 'border-[#c99a4b]/60 bg-[#291d0f] text-[#f5dca8]';
+            ? 'border-[#2563eb] bg-[#dbeafe] text-[#1e3a8a]'
+            : 'border-[#d97706] bg-[#fef3c7] text-[#78350f]';
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!interactive || isDragging || disableDrag || !cardRef.current) return;
@@ -87,8 +88,8 @@ export const Card: React.FC<CardProps> = ({
   const sizeCls = mobile
     ? 'h-[192px] w-[158px] shrink-0 p-2'
     : compact
-      ? 'h-[194px] w-[172px] p-2'
-      : 'h-[208px] w-[192px] p-2.5';
+      ? 'h-[196px] w-[172px] p-2'
+      : 'h-[210px] w-[192px] p-2.5';
 
   return (
     <motion.div
@@ -117,11 +118,11 @@ export const Card: React.FC<CardProps> = ({
               transition: isDragging ? 'none' : 'transform 130ms ease-out',
             }
       }
-      className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-lg ${cardSurface} ${
+      className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-xl ${cardSurface} ${
         interactive && canPlay
-          ? 'cursor-pointer active:scale-95 hover:-translate-y-1 hover:brightness-110'
+          ? 'cursor-pointer active:scale-95 hover:-translate-y-1 hover:brightness-[1.03]'
           : interactive
-            ? 'cursor-not-allowed opacity-60 grayscale-[35%]'
+            ? 'cursor-not-allowed opacity-65 grayscale-[30%]'
             : ''
       } ${sizeCls}`}
       role={interactive ? 'button' : undefined}
@@ -134,58 +135,52 @@ export const Card: React.FC<CardProps> = ({
         }
       }}
     >
-      {/* Subtle candle-gold sheen following mouse */}
+      {/* Warm sunlit shimmer on hover */}
       <div
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
         style={{
-          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(235, 200, 120, 0.16), transparent 62%)`,
+          background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255, 255, 255, 0.45), transparent 60%)`,
         }}
       />
 
-      {/* Brass Corner Rivets */}
-      <span className="pointer-events-none absolute left-1 top-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
-      <span className="pointer-events-none absolute right-1 top-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
-      <span className="pointer-events-none absolute bottom-1 left-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
-      <span className="pointer-events-none absolute bottom-1 right-1 h-1 w-1 rounded-full bg-[#c99a4b]/60" />
-
-      {/* Top Row: Mana Crystal + Discipline Tag + Keybind */}
+      {/* Top Row: Mana Crystal + Topic Pill + Shortcut */}
       <div className="relative z-10 flex items-center justify-between gap-1">
         <div
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 font-mono text-[11px] font-extrabold shadow ${costBadgeCls}`}
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 font-display text-sm font-bold ${costBadgeCls}`}
         >
           {def.cost}
         </div>
-        <span className="truncate font-mono text-[8.5px] font-bold uppercase tracking-[0.14em] text-[#c7b08a]">
+        <span className="truncate font-mono text-[8.5px] font-extrabold uppercase tracking-wider text-[#6e4b26]">
           {def.topicLabel}
         </span>
         {shortcut !== undefined ? (
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#5e482c] bg-[#16110c] font-mono text-[10px] font-bold text-[#bfa782]">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#c9a165] bg-[#f0dcb4] font-mono text-[10px] font-extrabold text-[#5c3c1b]">
             {shortcut}
           </span>
         ) : (
-          <span className="font-mono text-[8.5px] text-[#8f7958]">a={def.sequenceValue}</span>
+          <span className="font-mono text-[8.5px] font-bold text-[#8a6539]">a={def.sequenceValue}</span>
         )}
       </div>
 
-      {/* Engraved Card Title */}
-      <div className="relative z-10 mt-1 text-center">
-        <h3 className="truncate font-display text-[12.5px] font-bold tracking-wide text-[#f5e7cb]">
+      {/* Stylized Banner Ribbon Title */}
+      <div className={`relative z-10 mt-1 rounded-md px-1.5 py-0.5 text-center shadow-sm ${bannerCls}`}>
+        <h3 className="truncate font-display text-[12px] font-bold tracking-wide drop-shadow-sm">
           {def.name}
-          {upgraded && <span className="ml-1 text-[#f5c85b]">+1</span>}
+          {upgraded && <span className="ml-1 text-[#fef08a]">+1</span>}
         </h3>
       </div>
 
-      {/* Recessed Iron Formula Plate */}
-      <div className="relative z-10 my-1 flex min-h-[38px] items-center justify-center overflow-hidden rounded border border-[#594329]/70 bg-[#0d0a08]/95 px-1.5 py-1 text-[#f2dfba]">
+      {/* Clean Cream Formula Medallion */}
+      <div className="relative z-10 my-1 flex min-h-[38px] items-center justify-center overflow-hidden rounded-lg border-2 border-[#d4b077] bg-[#fffdf7] px-1.5 py-1 text-[#24160a] shadow-inner">
         <div className="katex-card flex max-w-full items-center justify-center text-center">
           <KaTeXMath latex={def.formulaLatex} />
         </div>
       </div>
 
-      {/* Big Tactile Live Damage / Crit / Shield Banner */}
+      {/* Bold Live Effect Badge */}
       {preview && (
         <div
-          className={`relative z-10 mb-1 truncate rounded border px-1.5 py-0.5 text-center font-mono text-[9.5px] font-extrabold tracking-wide ${previewCls} ${
+          className={`relative z-10 mb-1 truncate rounded-md border px-1.5 py-0.5 text-center font-mono text-[9.5px] font-extrabold ${previewCls} ${
             preview.highlight ? 'animate-pulse' : ''
           }`}
         >
@@ -193,13 +188,13 @@ export const Card: React.FC<CardProps> = ({
         </div>
       )}
 
-      {/* Punchy 2-line Grimoire Description */}
-      <p className="relative z-10 line-clamp-2 text-center font-serif text-[11px] leading-[1.25] text-[#d6c5a7]">
+      {/* Readable Dark Ink Description */}
+      <p className="relative z-10 line-clamp-2 text-center text-[10.5px] font-bold leading-[1.25] text-[#3d2814]">
         {def.description}
       </p>
 
-      {/* Bottom Tag Strip */}
-      <div className="relative z-10 mt-1 flex items-center justify-between border-t border-[#4a3723]/60 pt-0.5 font-mono text-[8px] uppercase tracking-wider text-[#8e7858]">
+      {/* Bottom Tag */}
+      <div className="relative z-10 mt-1 flex items-center justify-between border-t border-[#d9ba86] pt-0.5 font-mono text-[8px] font-bold uppercase tracking-wider text-[#7d5a32]">
         <span>{def.tag ?? def.kind}</span>
         <span>aₙ={def.sequenceValue}</span>
       </div>

@@ -25,10 +25,9 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   const canUseMana = state.rpg.manaPotions > 0 && !state.eigenChallenge && !parryActive;
 
   return (
-    <div className="panel-iron flex flex-col gap-2 rounded-lg px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3 sm:py-1.5">
-      {/* Row 1 on Mobile: Mana Orbs + End Turn Button side-by-side */}
+    <div className="panel-iron flex flex-col gap-2 rounded-xl px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 sm:py-2">
+      {/* Row 1 on Mobile: Sapphire Mana Gems + Chunky End Turn Button */}
       <div className="flex items-center justify-between gap-2 sm:contents">
-        {/* Mana Orbs + Deck Piles */}
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5">
             <div className="flex items-center gap-0.5 sm:gap-1">
@@ -37,46 +36,48 @@ export const ActionBar: React.FC<ActionBarProps> = ({
                 return (
                   <span
                     key={i}
-                    className={`flex h-5 w-5 items-center justify-center rounded-full border-2 transition sm:h-6 sm:w-6 ${
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition ${
                       filled
-                        ? 'border-[#65c6bf] bg-[#163837] text-[#a9f5ef] shadow-[0_0_8px_rgba(74,179,173,0.5)]'
-                        : 'border-[#3d2e1e] bg-[#140f0b] text-[#4a3a2a]'
+                        ? 'border-[#fef08a] bg-gradient-to-b from-[#38bdf8] to-[#1d4ed8] text-white shadow-[0_2px_8px_rgba(37,99,235,0.65)]'
+                        : 'border-[#5c3e24] bg-[#24160c] text-[#5c3e24]'
                     }`}
                   >
-                    <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                    <Zap className="h-3 w-3" />
                   </span>
                 );
               })}
             </div>
-            <span className="font-mono text-xs font-extrabold text-[#ebd08d]">
+            <span className="font-display text-sm font-bold text-[#fef08a] drop-shadow">
               {state.sandboxMode && state.infiniteEnergy ? '∞' : `${state.energy}/${state.maxEnergy}`}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 border-l border-[#473522] pl-2 font-mono text-[10px] text-[#a89373] sm:gap-2 sm:pl-3 sm:text-[11px]">
-            <span className="flex items-center gap-0.5" title="Nachziehstapel">
-              <Layers className="h-3 w-3 text-[#c99a4b] sm:h-3.5 sm:w-3.5" /> {state.drawPile.length}
+          <div className="flex items-center gap-1.5 border-l border-[#6b4829] pl-2 font-mono text-[10.5px] font-bold text-[#f2d9aa] sm:gap-2 sm:pl-3 sm:text-[11px]">
+            <span className="flex items-center gap-1" title="Nachziehstapel">
+              <Layers className="h-3.5 w-3.5 text-[#f5c44e]" /> {state.drawPile.length}
             </span>
             <span className="hidden sm:inline">·</span>
             <span className="hidden sm:inline">Ablage {state.discardPile.length}</span>
           </div>
         </div>
 
-        {/* End Turn Button (Top-right on mobile row 1, rightmost on desktop via order) */}
+        {/* Chunky 3D Clash Royale End Turn Button */}
         <button
           type="button"
           id="btn-end-turn"
           onClick={onEndTurn}
           disabled={Boolean(state.eigenChallenge) || parryActive}
-          className="flex min-h-[34px] items-center gap-1.5 rounded border-2 border-[#c99a4b] bg-gradient-to-b from-[#8f2626] to-[#591515] px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wider text-[#fff2d9] shadow-[0_0_16px_rgba(184,50,50,0.4)] transition hover:brightness-115 active:scale-95 disabled:opacity-50 sm:order-3 sm:px-4 sm:text-xs"
+          className="flex min-h-[36px] items-center gap-1.5 rounded-xl border-2 border-[#fde047] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#f59e0b] via-[#ea580c] to-[#dc2626] px-3.5 py-1 font-display text-xs font-bold uppercase tracking-wide text-white shadow-md transition hover:brightness-110 active:translate-y-[2px] disabled:opacity-50 sm:order-3 sm:px-4 sm:text-sm"
         >
-          <ShieldAlert className="h-3.5 w-3.5 text-[#f2cf7e]" />
+          <ShieldAlert className="h-4 w-4 text-[#fef08a]" />
           <span>Zug Beenden</span>
-          <span className="hidden font-mono text-[10px] text-[#e8c47a] sm:inline">[Space]</span>
+          <span className="hidden rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-[#fef9c3] sm:inline">
+            Space
+          </span>
         </button>
       </div>
 
-      {/* Row 2 on Mobile / Center on Desktop: Potions + Overdrive Limit Break */}
+      {/* Row 2 on Mobile / Center on Desktop: Potions + Overdrive Ultimate */}
       <div className="grid grid-cols-3 gap-1.5 sm:order-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <button
           type="button"
@@ -84,15 +85,15 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           onClick={() => onUsePotion('hp')}
           disabled={!canUseHp}
           title="Heiltrank (+25 HP) · Taste [Q]"
-          className={`flex min-h-[34px] items-center justify-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
+          className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
             canUseHp
-              ? 'border-[#49b87c] bg-[#143020] text-[#b4f5d0] hover:bg-[#1b452d] active:scale-95'
-              : 'cursor-not-allowed border-[#36291d] bg-[#140f0b] text-[#5e4d3b]'
+              ? 'border-[#86efac] border-b-4 border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] text-white hover:brightness-110 active:translate-y-[2px]'
+              : 'cursor-not-allowed border-[#523822] bg-[#26180d] text-[#7a5d42]'
           }`}
         >
-          <FlaskRound className="h-3.5 w-3.5 shrink-0 text-[#5cd694]" />
+          <FlaskRound className="h-3.5 w-3.5 shrink-0" />
           <span>HP ×{state.rpg.hpPotions}</span>
-          <span className="hidden rounded bg-[#0d0a08] px-1 text-[9px] text-[#9e8a6b] sm:inline">Q</span>
+          <span className="hidden rounded bg-black/25 px-1 text-[9px] sm:inline">Q</span>
         </button>
 
         <button
@@ -101,15 +102,15 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           onClick={() => onUsePotion('mana')}
           disabled={!canUseMana}
           title="Mana-Elixier (+2 Energie) · Taste [W]"
-          className={`flex min-h-[34px] items-center justify-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
+          className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
             canUseMana
-              ? 'border-[#4ab3ad] bg-[#132e2e] text-[#b5f2ee] hover:bg-[#1b4242] active:scale-95'
-              : 'cursor-not-allowed border-[#36291d] bg-[#140f0b] text-[#5e4d3b]'
+              ? 'border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white hover:brightness-110 active:translate-y-[2px]'
+              : 'cursor-not-allowed border-[#523822] bg-[#26180d] text-[#7a5d42]'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#65c6bf]" />
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
           <span>Mana ×{state.rpg.manaPotions}</span>
-          <span className="hidden rounded bg-[#0d0a08] px-1 text-[9px] text-[#9e8a6b] sm:inline">W</span>
+          <span className="hidden rounded bg-black/25 px-1 text-[9px] sm:inline">W</span>
         </button>
 
         <button
@@ -118,20 +119,20 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           onClick={onUseOverdrive}
           disabled={!overdriveReady}
           title={`${hero.ultimateName}: ${hero.ultimateDesc} · Taste [R]`}
-          className={`relative flex min-h-[34px] items-center justify-center overflow-hidden rounded border px-2 py-1 font-display text-[10.5px] font-bold tracking-wider transition sm:px-3 sm:text-xs ${
+          className={`relative flex min-h-[34px] items-center justify-center overflow-hidden rounded-lg border-2 px-2 py-1 font-display text-[11px] font-bold tracking-wide transition sm:px-3 sm:text-xs ${
             overdriveReady
-              ? 'animate-pulse border-[#ffe28a] bg-gradient-to-r from-[#b8731a] via-[#d98a26] to-[#c93b3b] text-[#fff8e6] shadow-[0_0_24px_rgba(232,179,71,0.7)] hover:brightness-110 active:scale-95'
-              : 'cursor-not-allowed border-[#5e4527] bg-[#17110c] text-[#bfa782]'
+              ? 'animate-pulse border-[#fef08a] border-b-4 border-b-[#a16207] bg-gradient-to-b from-[#facc15] via-[#f59e0b] to-[#d97706] text-[#3b1c04] shadow-[0_0_20px_rgba(250,204,21,0.7)] hover:brightness-110 active:translate-y-[2px]'
+              : 'cursor-not-allowed border-[#7a562d] bg-[#26180d] text-[#f2d9aa]'
           }`}
         >
           {!overdriveReady && (
             <div
-              className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#8f5616]/55 to-[#c9882c]/55 transition-all duration-300"
+              className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#d97706] to-[#facc15] opacity-65 transition-all duration-300"
               style={{ width: `${state.rpg.overdrive}%` }}
             />
           )}
-          <span className="relative z-10 flex items-center gap-1">
-            <Flame className={`h-3.5 w-3.5 shrink-0 ${overdriveReady ? 'text-[#fff3b8]' : 'text-[#d99b44]'}`} />
+          <span className="relative z-10 flex items-center gap-1 drop-shadow-sm">
+            <Flame className={`h-3.5 w-3.5 shrink-0 ${overdriveReady ? 'text-[#7c2d12]' : 'text-[#fde047]'}`} />
             {overdriveReady ? (
               <span>ULT!</span>
             ) : (

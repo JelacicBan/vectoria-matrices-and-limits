@@ -27,36 +27,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [difficulty, setDifficulty] = useState<Difficulty>(initialDifficulty);
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-6 sm:px-8">
-      {/* Full-Bleed Painterly Observatory Backdrop */}
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-3 py-5 sm:px-8">
+      {/* Bright Sunlit Royal Sky-Castle Backdrop */}
       <img
         src="./art/dungeon_arena.jpg"
-        alt="Gothic Dungeon Sanctuary"
-        className="pointer-events-none fixed inset-0 h-full w-full object-cover brightness-[0.38] contrast-[1.08]"
+        alt="Royal Sky Arena"
+        className="pointer-events-none fixed inset-0 h-full w-full object-cover brightness-[0.82] saturate-[1.08]"
       />
-      <div className="vignette-arena fixed inset-0" />
+      <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-[#1e3a6d]/40 via-[#2a1b10]/35 to-[#24160d]/80" />
 
       <div className="relative z-10 mx-auto w-full max-w-5xl">
-        {/* Engraved Gothic Title */}
+        {/* Chunky Gold Hearthstone-Style Logo */}
         <motion.div
-          initial={{ opacity: 0, y: -14 }}
+          initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 text-center"
+          className="mb-5 text-center"
         >
-          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.32em] text-[#c99a4b]">
-            ARCANE DUNGEON DECKBUILDER RPG
-          </p>
-          <h1 className="mt-1 font-display text-4xl font-black tracking-[0.08em] text-[#f5e7cb] drop-shadow-[0_6px_18px_rgba(0,0,0,0.95)] sm:text-6xl">
+          <span className="inline-block rounded-full border-2 border-[#fde047] bg-[#1e40af]/90 px-3.5 py-0.5 font-mono text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-[#fef08a] shadow">
+            FANTASY CARD BATTLE RPG
+          </span>
+          <h1 className="mt-2 font-display text-5xl font-bold tracking-wide text-[#fff8dc] drop-shadow-[0_5px_0_#78350f] sm:text-6xl">
             VECTORIA
           </h1>
-          <div className="mx-auto mt-1 h-[2px] w-48 bg-gradient-to-r from-transparent via-[#c99a4b] to-transparent" />
-          <p className="mx-auto mt-2.5 max-w-2xl font-serif text-base text-[#d9c7a8] sm:text-lg">
-            Wähle deinen Helden, pariere Boss-Hiebe in Echtzeit, sammle Relikte &amp; schmiede +1 Zauber in der Taverne.
+          <p className="mx-auto mt-1.5 max-w-xl text-sm font-bold text-[#fff8ea] drop-shadow sm:text-base">
+            Wähle deinen Helden, wirke Mathe-Zauber, pariere Boss-Hiebe und plündere die Taverne!
           </p>
         </motion.div>
 
-        {/* 3 Hand-Inked Illustrated Hero Class Archways */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {/* 3 Bright Warm Parchment & Oak Hero Cards */}
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
           {CLASS_ORDER.map((id, idx) => {
             const hero = HERO_CLASSES[id];
             const selected = archetype === id;
@@ -65,30 +64,30 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <motion.button
                 key={id}
                 type="button"
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.07 }}
+                transition={{ delay: idx * 0.06 }}
                 onClick={() => setArchetype(id)}
-                className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border-2 p-4 text-left transition duration-200 ${
+                className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border-[3px] p-3.5 text-left transition duration-200 ${
                   selected
-                    ? 'border-[#e8c47a] bg-[#1d1610]/95 shadow-[0_0_38px_rgba(201,154,75,0.35)]'
-                    : 'border-[#544028]/80 bg-[#140f0c]/88 hover:border-[#b88940]'
+                    ? 'border-[#fde047] bg-gradient-to-b from-[#fffdf4] to-[#f7e2b5] text-[#2b1a0c] shadow-[0_6px_0_#a16207,0_0_32px_rgba(253,224,71,0.55)]'
+                    : 'border-[#c49245] bg-gradient-to-b from-[#fff9eb]/95 to-[#ebd6ac]/95 text-[#2b1a0c] shadow-[0_5px_0_#4a3019] hover:border-[#fde047]'
                 }`}
               >
-                {/* Illustrated Character Portrait */}
-                <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-lg border border-[#4a3723]/70 bg-[radial-gradient(circle_at_50%_60%,rgba(196,144,64,0.18),rgba(12,9,7,0.95)_75%)] sm:h-44">
+                {/* Sunlit Sky Portrait Stage */}
+                <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-[#d4aa63] bg-gradient-to-b from-[#60a5fa]/35 via-[#fef3c7]/70 to-[#fde68a]/65 sm:h-44">
                   <img
                     src={CLASS_ART[id]}
                     alt={hero.className}
-                    className={`h-28 w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.9)] transition duration-300 sm:h-40 ${
+                    className={`h-28 w-auto object-contain drop-shadow-[0_8px_10px_rgba(0,0,0,0.3)] transition duration-300 sm:h-40 ${
                       selected ? 'scale-105' : 'group-hover:scale-105'
                     }`}
                   />
-                  <span className="absolute right-2 top-2 flex items-center gap-1 rounded border border-[#49b87c]/60 bg-[#10291c]/90 px-2 py-0.5 font-mono text-[10px] font-bold text-[#9bf0c0]">
-                    <Heart className="h-3 w-3" /> {hero.baseHp} HP
+                  <span className="absolute right-2 top-2 flex items-center gap-1 rounded-lg border-2 border-[#86efac] bg-[#16a34a] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white shadow">
+                    <Heart className="h-3 w-3 fill-current" /> {hero.baseHp} HP
                   </span>
                   {selected && (
-                    <span className="absolute bottom-2 left-2 rounded border border-[#e8c47a] bg-[#36240c]/95 px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-[#ffe7a8]">
+                    <span className="absolute bottom-2 left-2 rounded-lg border-2 border-[#fef08a] bg-[#ea580c] px-2 py-0.5 font-mono text-[9.5px] font-extrabold uppercase tracking-wider text-white shadow">
                       ★ AUSGEWÄHLT
                     </span>
                   )}
@@ -96,27 +95,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
                 <div className="mt-3">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-lg font-bold tracking-wide text-[#f7ebd2]">
+                    <h2 className="font-display text-lg font-bold text-[#2b1a0c]">
                       {hero.className}
                     </h2>
-                    <span className="font-mono text-[10px] text-[#c99a4b]">
+                    <span className="rounded bg-[#2563eb] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-white">
                       {hero.disciplineLabel}
                     </span>
                   </div>
-                  <p className="font-serif text-xs italic text-[#bda988]">{hero.roleTitle}</p>
+                  <p className="text-xs font-bold text-[#785129]">{hero.roleTitle}</p>
 
-                  <div className="mt-2.5 space-y-1.5 rounded-lg border border-[#423220] bg-[#0e0b09]/90 p-2.5 text-xs">
+                  <div className="mt-2 space-y-1.5 rounded-xl border border-[#d6b276] bg-[#fffdf7] p-2.5 text-xs">
                     <div className="flex items-start gap-1.5">
-                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#65c6bf]" />
-                      <div className="leading-snug text-[#d8c6a6]">
-                        <span className="font-bold text-[#93e6e0]">{hero.passiveName}: </span>
+                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563eb]" />
+                      <div className="leading-snug text-[#3d2814]">
+                        <span className="font-extrabold text-[#1e40af]">{hero.passiveName}: </span>
                         {hero.passiveDesc}
                       </div>
                     </div>
-                    <div className="flex items-start gap-1.5 border-t border-[#2e2318] pt-1.5">
-                      <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e8a446]" />
-                      <div className="leading-snug text-[#d8c6a6]">
-                        <span className="font-bold text-[#f7ce7c]">ULT: </span>
+                    <div className="flex items-start gap-1.5 border-t border-[#ebd6b0] pt-1.5">
+                      <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#ea580c]" />
+                      <div className="leading-snug text-[#3d2814]">
+                        <span className="font-extrabold text-[#c2410c]">ULT: </span>
                         {hero.ultimateDesc}
                       </div>
                     </div>
@@ -127,25 +126,25 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           })}
         </div>
 
-        {/* Bottom Wrought-Iron Launch Bar */}
+        {/* Carved Oak & Royal Gold Launch Bar */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="panel-iron mt-5 flex flex-col items-center justify-between gap-4 rounded-xl p-3.5 sm:flex-row sm:px-5"
+          transition={{ delay: 0.16 }}
+          className="panel-iron mt-4 flex flex-col items-center justify-between gap-3 rounded-2xl p-3.5 sm:flex-row sm:px-5"
         >
-          <div className="flex items-center gap-3">
-            <span className="font-display text-xs font-bold uppercase tracking-widest text-[#c99a4b]">
-              Schwierigkeit
+          <div className="flex items-center gap-2.5">
+            <span className="font-display text-xs font-bold uppercase tracking-wider text-[#fef08a]">
+              Modus
             </span>
-            <div className="inline-flex rounded-lg border border-[#4f3b25] bg-[#0e0b09] p-1">
+            <div className="inline-flex rounded-xl border-2 border-[#78522d] bg-[#24160c] p-1">
               <button
                 type="button"
                 onClick={() => setDifficulty('chill')}
-                className={`rounded px-3 py-1 font-mono text-xs font-bold transition ${
+                className={`rounded-lg px-3 py-1 font-mono text-xs font-extrabold transition ${
                   difficulty === 'chill'
-                    ? 'bg-[#1c3d2a] text-[#a7f3c8] ring-1 ring-[#49b87c]'
-                    : 'text-[#9e8969] hover:text-[#e6d5b8]'
+                    ? 'bg-[#16a34a] text-white shadow'
+                    : 'text-[#d6b78d] hover:text-white'
                 }`}
               >
                 Normal (4 Mana)
@@ -153,10 +152,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setDifficulty('klausur_hard')}
-                className={`rounded px-3 py-1 font-mono text-xs font-bold transition ${
+                className={`rounded-lg px-3 py-1 font-mono text-xs font-extrabold transition ${
                   difficulty === 'klausur_hard'
-                    ? 'bg-[#451515] text-[#ffc2ba] ring-1 ring-[#c93b3b]'
-                    : 'text-[#9e8969] hover:text-[#e6d5b8]'
+                    ? 'bg-[#dc2626] text-white shadow'
+                    : 'text-[#d6b78d] hover:text-white'
                 }`}
               >
                 Heroic (3 Mana)
@@ -164,14 +163,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               id="btn-start-sandbox"
               onClick={() => onStart(archetype, difficulty, true)}
-              className="flex items-center gap-2 rounded-lg border border-[#6b5336] bg-[#1a130d] px-4 py-2 font-mono text-xs font-bold text-[#dcc7a1] transition hover:border-[#c99a4b] hover:text-[#fff3d6]"
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] px-4 py-2 font-display text-xs font-bold text-white shadow transition hover:brightness-110 active:translate-y-[2px]"
             >
-              <FlaskConical className="h-4 w-4 text-[#65c6bf]" />
+              <FlaskConical className="h-4 w-4" />
               Sandbox
             </button>
 
@@ -179,10 +178,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               type="button"
               id="btn-start-duel"
               onClick={() => onStart(archetype, difficulty, false)}
-              className="flex items-center gap-2 rounded-lg border-2 border-[#ebd08d] bg-gradient-to-b from-[#a82d2d] to-[#6b1818] px-6 py-2 font-display text-sm font-extrabold uppercase tracking-wider text-[#fff5df] shadow-[0_0_26px_rgba(196,58,58,0.45)] transition hover:brightness-115 active:scale-95"
+              className="flex items-center gap-2 rounded-xl border-2 border-[#fef08a] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#facc15] via-[#f59e0b] to-[#ea580c] px-6 py-2 font-display text-sm font-extrabold uppercase tracking-wide text-white shadow-lg transition hover:brightness-110 active:translate-y-[2px]"
             >
-              <Swords className="h-4 w-4 text-[#f5d07a]" />
-              Dungeon Betreten
+              <Swords className="h-4 w-4 text-[#fff8dc]" />
+              Arena Starten!
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>

@@ -315,25 +315,25 @@ export function App() {
             key={`shake_${state.shakeNonce}`}
             className={`mx-auto flex min-h-[100dvh] max-w-[1380px] flex-col justify-between px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:py-2 ${shakeClass}`}
           >
-            {/* ── TOP WROUGHT-IRON DUNGEON BAR ─────────────────────── */}
-            <header className="panel-iron flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 sm:px-3">
+            {/* ── TOP OAK & GOLD ROYAL HEADER ──────────────────────── */}
+            <header className="panel-iron flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-3.5">
               <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'RETURN_TITLE' })}
-                  className="flex items-center gap-1.5 rounded border border-[#594329] bg-[#1a130e] px-2 py-1 font-display text-xs font-bold tracking-wider text-[#ebd08d] transition hover:border-[#ebd08d]"
+                  className="flex items-center gap-1.5 rounded-lg border-2 border-[#fde047] bg-[#2563eb] px-2.5 py-1 font-display text-xs font-bold tracking-wide text-white shadow transition hover:brightness-110"
                   title="Zur Heldenauswahl"
                 >
                   <Home className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">VECTORIA</span>
                 </button>
 
-                <span className="rounded border border-[#5e472b] bg-[#1c140e] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#d9c49e] sm:px-2 sm:text-[10.5px]">
+                <span className="rounded-lg border-2 border-[#b88940] bg-[#291a0e] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a] sm:text-[10.5px]">
                   Z{state.turn}
                 </span>
 
                 {/* Compact Mobile Boss Step + Gold */}
-                <span className="rounded border border-[#5e472b] bg-[#1c140e] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ebd08d] md:hidden">
+                <span className="rounded-lg border-2 border-[#fde047] bg-[#b45309] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white md:hidden">
                   {state.bossIndex + 1}/{state.bossOrder.length} · {state.rpg.gold}g
                 </span>
 
@@ -345,7 +345,7 @@ export function App() {
                   type="button"
                   id="btn-toggle-lens"
                   onClick={() => setMathLensOpen((o) => !o)}
-                  className="flex items-center gap-1 rounded border border-[#4ab3ad]/55 bg-[#122626] px-2 py-1 font-mono text-[10.5px] font-bold text-[#9be8e2] transition hover:border-[#65c6bf] sm:px-2.5 sm:text-[11px]"
+                  className="flex items-center gap-1 rounded-lg border-2 border-[#93c5fd] bg-[#2563eb] px-2 py-1 font-mono text-[10.5px] font-extrabold text-white shadow transition hover:brightness-110 sm:px-2.5 sm:text-[11px]"
                   title="Live 2D Matrix & Kurve öffnen [G]"
                 >
                   <Eye className="h-3.5 w-3.5" />
@@ -356,10 +356,10 @@ export function App() {
                   type="button"
                   id="btn-toggle-sandbox"
                   onClick={() => dispatch({ type: 'TOGGLE_SANDBOX' })}
-                  className={`flex items-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
+                  className={`flex items-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
                     state.sandboxMode
-                      ? 'border-[#e8c47a] bg-[#30200d] text-[#ffe6a3]'
-                      : 'border-[#544028] bg-[#18120d] text-[#cbb692] hover:border-[#c99a4b]'
+                      ? 'border-[#fef08a] bg-[#d97706] text-white shadow'
+                      : 'border-[#8a6035] bg-[#291a0e] text-[#f2d9aa] hover:border-[#fde047]'
                   }`}
                   title="Sandbox Lab"
                 >
@@ -371,15 +371,15 @@ export function App() {
                   type="button"
                   id="btn-toggle-proof"
                   onClick={() => setProofOpen((o) => !o)}
-                  className={`flex items-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
+                  className={`flex items-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
                     proofOpen
-                      ? 'border-[#e8c47a] bg-[#30200d] text-[#ffe6a3]'
-                      : 'border-[#544028] bg-[#18120d] text-[#cbb692] hover:border-[#c99a4b]'
+                      ? 'border-[#fef08a] bg-[#d97706] text-white shadow'
+                      : 'border-[#8a6035] bg-[#291a0e] text-[#f2d9aa] hover:border-[#fde047]'
                   }`}
                   title="Grimoire Beweis-Buch [P]"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Grimoire</span>
+                  <span className="hidden sm:inline">Beweise</span>
                   <span>({state.proofLog.length})</span>
                 </button>
 
@@ -387,10 +387,10 @@ export function App() {
                   type="button"
                   id="btn-toggle-audio"
                   onClick={() => setAudioOn((a) => !a)}
-                  className="flex h-7 w-7 items-center justify-center rounded border border-[#544028] bg-[#18120d] text-[#cbb692] transition hover:border-[#c99a4b]"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#8a6035] bg-[#291a0e] text-[#fef08a] transition hover:border-[#fde047]"
                   aria-label={audioOn ? 'Ton stummschalten' : 'Ton aktivieren'}
                 >
-                  {audioOn ? <Volume2 className="h-3.5 w-3.5 text-[#ebd08d]" /> : <VolumeX className="h-3.5 w-3.5 text-[#6b5842]" />}
+                  {audioOn ? <Volume2 className="h-3.5 w-3.5 text-[#fde047]" /> : <VolumeX className="h-3.5 w-3.5 text-[#8a6d4b]" />}
                 </button>
               </div>
             </header>

@@ -2,20 +2,10 @@
 @import "katex/dist/katex.min.css";
 
 @theme {
-  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
-  --font-serif: "Crimson Pro", Georgia, serif;
+  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, sans-serif;
+  --font-serif: "Nunito", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-sans: "Crimson Pro", Georgia, serif;
-
-  --color-soot: #0e0b09;
-  --color-iron: #19130f;
-  --color-iron-light: #261d17;
-  --color-brass: #c99a4b;
-  --color-brass-bright: #ebd08d;
-  --color-vellum: #f0e3c6;
-  --color-blood: #c93b3b;
-  --color-verdigris: #4ab3ad;
-  --color-emerald-rune: #49b87c;
 }
 
 @layer base {
@@ -25,9 +15,9 @@
     min-height: 100dvh;
     margin: 0;
     padding: 0;
-    background-color: #0e0b09;
-    color: #efe3c8;
-    font-family: var(--font-serif);
+    background-color: #24170e;
+    color: #fff8ea;
+    font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
@@ -46,84 +36,88 @@
   scrollbar-width: none;
 }
 
-/* Warm parchment / iron grimoire textures */
+/* Warm sunlit Hearthstone wooden tabletop backdrop */
 .bg-grimoire-dark {
-  background-color: #0e0b09;
+  background-color: #2a1b10;
   background-image:
-    radial-gradient(ellipse 85% 60% at 50% 10%, rgba(168, 114, 42, 0.12), transparent 65%),
-    radial-gradient(ellipse 70% 50% at 50% 100%, rgba(120, 32, 24, 0.12), transparent 65%);
+    radial-gradient(ellipse 90% 55% at 50% 0%, rgba(245, 196, 78, 0.22), transparent 65%),
+    radial-gradient(ellipse 75% 50% at 50% 100%, rgba(37, 117, 214, 0.14), transparent 65%),
+    linear-gradient(180deg, #332013 0%, #24160d 100%);
 }
 
+/* Carved Oak & Burnished Gold Hearthstone Panel */
 .panel-iron {
-  background: linear-gradient(180deg, rgba(28, 22, 18, 0.94) 0%, rgba(17, 13, 10, 0.97) 100%);
-  border: 1px solid rgba(196, 152, 78, 0.36);
+  background: linear-gradient(180deg, #4b311d 0%, #342113 100%);
+  border: 2px solid #d9a441;
   box-shadow:
-    inset 0 1px 0 rgba(242, 212, 146, 0.12),
-    0 10px 28px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(255, 236, 179, 0.35),
+    0 4px 0 #1f130a,
+    0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
+/* Bright Sunlit Ivory Parchment Hearthstone / Clash Royale Cards! */
 .card-vellum-linalg {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(74, 179, 173, 0.16), transparent 58%),
-    linear-gradient(180deg, #25201b 0%, #171310 55%, #110e0b 100%);
-  border: 2px solid #5c8a85;
+  background: linear-gradient(180deg, #fffaf0 0%, #f5e6c8 100%);
+  border: 3px solid #2575d6;
   box-shadow:
-    inset 0 0 0 1px rgba(235, 208, 141, 0.16),
-    0 12px 24px rgba(0, 0, 0, 0.72);
+    inset 0 0 0 2px rgba(255, 224, 130, 0.65),
+    0 5px 0 #17498a,
+    0 10px 20px rgba(0, 0, 0, 0.42);
+  color: #26170b;
 }
 
 .card-vellum-analysis {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(212, 146, 56, 0.18), transparent 58%),
-    linear-gradient(180deg, #281f17 0%, #18120d 55%, #110d0a 100%);
-  border: 2px solid #a87b3b;
+  background: linear-gradient(180deg, #fffaf0 0%, #f7e4bc 100%);
+  border: 3px solid #d97c1c;
   box-shadow:
-    inset 0 0 0 1px rgba(235, 208, 141, 0.18),
-    0 12px 24px rgba(0, 0, 0, 0.72);
+    inset 0 0 0 2px rgba(255, 224, 130, 0.7),
+    0 5px 0 #8f4d0e,
+    0 10px 20px rgba(0, 0, 0, 0.42);
+  color: #26170b;
 }
 
 .card-vellum-forged {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(235, 192, 92, 0.28), transparent 60%),
-    linear-gradient(180deg, #312414 0%, #1c140c 55%, #120d08 100%);
-  border: 2px solid #e5b95c;
+  background: linear-gradient(180deg, #fffdf4 0%, #fce8ad 100%);
+  border: 3px solid #f5b82e;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 232, 166, 0.35),
-    0 0 22px rgba(229, 185, 92, 0.28),
-    0 12px 24px rgba(0, 0, 0, 0.75);
+    inset 0 0 0 2px rgba(255, 255, 255, 0.8),
+    0 5px 0 #9e6d0e,
+    0 0 22px rgba(245, 184, 46, 0.55);
+  color: #26170b;
 }
 
+/* Gentle warm sunlight edge framing (NOT dark/gloomy!) */
 .vignette-arena {
   pointer-events: none;
-  background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 48%, rgba(8, 6, 4, 0.82) 100%);
+  background: radial-gradient(ellipse 85% 80% at 50% 45%, transparent 62%, rgba(36, 22, 11, 0.42) 100%);
 }
 
-/* Character idle breathing + floating animations */
+/* Bouncy stylized hero & boss animations */
 @keyframes hero-breathe {
   0%, 100% { transform: translateY(0px) scaleY(1); }
-  50% { transform: translateY(-4px) scaleY(1.018); }
+  50% { transform: translateY(-5px) scaleY(1.022); }
 }
 
 @keyframes boss-hover {
   0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-7px) scale(1.015); }
+  50% { transform: translateY(-8px) scale(1.02); }
 }
 
 .animate-hero-breathe {
-  animation: hero-breathe 3.2s ease-in-out infinite;
+  animation: hero-breathe 2.6s ease-in-out infinite;
 }
 
 .animate-boss-hover {
-  animation: boss-hover 3.8s ease-in-out infinite;
+  animation: boss-hover 3.1s ease-in-out infinite;
 }
 
-/* Visceral combat impact shakes */
+/* Juicy arcade impact shakes */
 @keyframes shake-heavy {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  12% { transform: translate3d(-9px, -5px, 0) rotate(-0.5deg); }
-  28% { transform: translate3d(9px, 5px, 0) rotate(0.5deg); }
-  45% { transform: translate3d(-6px, 3px, 0) rotate(-0.3deg); }
-  62% { transform: translate3d(6px, -3px, 0) rotate(0.25deg); }
+  12% { transform: translate3d(-8px, -4px, 0) rotate(-0.5deg); }
+  28% { transform: translate3d(8px, 4px, 0) rotate(0.5deg); }
+  45% { transform: translate3d(-5px, 3px, 0) rotate(-0.3deg); }
+  62% { transform: translate3d(5px, -3px, 0) rotate(0.25deg); }
   80% { transform: translate3d(-2px, 1px, 0); }
 }
 
@@ -142,7 +136,7 @@
   animation: shake-fizzle 0.26s ease-in-out both;
 }
 
-/* KaTeX inside cards & proofs */
+/* KaTeX inside bright ivory cards */
 .katex {
   font-size: 1.0em;
   color: inherit;
@@ -157,18 +151,18 @@
   font-size: 0.85em;
 }
 
-/* Subtle dark brass scrollbars */
+/* Warm oak scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(16, 12, 9, 0.7);
+  background: rgba(44, 28, 16, 0.7);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(180, 138, 68, 0.45);
-  border-radius: 3px;
+  background: rgba(217, 164, 65, 0.65);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 168, 92, 0.7);
+  background: rgba(245, 196, 78, 0.9);
 }

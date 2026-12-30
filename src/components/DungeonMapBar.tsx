@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Coins, Crown, Flame, Skull } from 'lucide-react';
+import { Check, Coins, Crown, Flame, Shield } from 'lucide-react';
 import { BOSSES } from '../data/bosses';
 import type { GameState } from '../game/types';
 
@@ -20,31 +20,31 @@ export const DungeonMapBar: React.FC<DungeonMapBarProps> = ({ state }) => {
         return (
           <React.Fragment key={bossId}>
             <div
-              className={`flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+              className={`flex items-center gap-1 rounded-lg border-2 px-2 py-0.5 font-mono text-[10px] font-extrabold transition ${
                 cleared
-                  ? 'border-[#49b87c]/60 bg-[#122e1f] text-[#9af0c0]'
+                  ? 'border-[#4ade80] bg-[#15803d] text-white'
                   : active
-                    ? 'border-[#e8c47a] bg-[#30200d] text-[#ffe8a6] shadow-[0_0_12px_rgba(232,196,122,0.3)]'
-                    : 'border-[#3d2e1e] bg-[#140f0b] text-[#75624a]'
+                    ? 'border-[#fde047] bg-gradient-to-b from-[#f59e0b] to-[#b45309] text-white shadow'
+                    : 'border-[#634326] bg-[#291a0e] text-[#b8976e]'
               }`}
               title={`${b.name} (Lv.${b.level})`}
             >
               {cleared ? (
-                <Check className="h-3 w-3 text-[#6ee7a8]" />
+                <Check className="h-3 w-3 text-white" />
               ) : isWorld ? (
-                <Crown className="h-3 w-3 text-[#f2c45a]" />
+                <Crown className="h-3 w-3 text-[#fef08a]" />
               ) : (
-                <Skull className="h-3 w-3" />
+                <Shield className="h-3 w-3" />
               )}
-              <span>{idx === 0 ? 'Golem' : idx === 1 ? 'Koloss' : idx === 2 ? 'Reihe' : 'Archon'}</span>
+              <span>{idx === 0 ? 'Golem' : idx === 1 ? 'Koloss' : idx === 2 ? 'Djinn' : 'Titan'}</span>
             </div>
 
             {idx < state.bossOrder.length - 1 && (
               <Flame
-                className={`h-3 w-3 ${
+                className={`h-3.5 w-3.5 ${
                   state.screen === 'tavern' && state.bossIndex === idx
-                    ? 'animate-pulse text-[#f2c45a]'
-                    : 'text-[#423220]'
+                    ? 'animate-pulse text-[#fde047]'
+                    : 'text-[#6e4c2c]'
                 }`}
               />
             )}
@@ -52,8 +52,8 @@ export const DungeonMapBar: React.FC<DungeonMapBarProps> = ({ state }) => {
         );
       })}
 
-      <div className="ml-2 flex items-center gap-1 rounded border border-[#c99a4b]/60 bg-[#291d0d] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#ffe49e]">
-        <Coins className="h-3.5 w-3.5 text-[#f2c45a]" />
+      <div className="ml-2 flex items-center gap-1 rounded-lg border-2 border-[#fde047] bg-gradient-to-b from-[#d97706] to-[#92400e] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-white shadow">
+        <Coins className="h-3.5 w-3.5 text-[#fef08a]" />
         <span>{state.rpg.gold}g</span>
       </div>
     </div>

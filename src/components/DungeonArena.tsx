@@ -371,68 +371,66 @@ export const DungeonArena: React.FC<DungeonArenaProps> = ({
   return (
     <div
       onPointerDown={handleArenaParryPointerDown}
-      className={`relative h-full min-h-[310px] w-full flex-1 overflow-hidden rounded-xl border-2 border-[#7c5c2b]/75 bg-[#0e0b09] shadow-[0_16px_42px_rgba(0,0,0,0.85)] sm:min-h-[365px] lg:min-h-[400px] ${
-        parryState?.active ? 'cursor-pointer select-none ring-2 ring-[#49b87c]' : ''
+      className={`relative h-full min-h-[310px] w-full flex-1 overflow-hidden rounded-2xl border-[3px] border-[#e5b347] bg-[#382314] shadow-[0_6px_0_#1f1209,0_16px_36px_rgba(0,0,0,0.45)] sm:min-h-[365px] lg:min-h-[400px] ${
+        parryState?.active ? 'cursor-pointer select-none ring-4 ring-[#4ade80]' : ''
       }`}
     >
-      {/* 1. Painterly Gothic Observatory Backdrop */}
+      {/* 1. Bright Sunlit Royal Sky-Castle Arena Backdrop */}
       <img
         src="./art/dungeon_arena.jpg"
-        alt="Gothic Observatory Dungeon Arena"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center brightness-[0.86] contrast-[1.06]"
+        alt="Sunlit Royal Fantasy Battle Arena"
+        className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center brightness-[1.03] saturate-[1.06]"
       />
       <div className="vignette-arena absolute inset-0" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0c0907] via-[#0c0907]/50 to-transparent" />
 
-      {/* 2. Responsive Top Unit Frames (2-column grid on mobile, 3-part flex on desktop!) */}
+      {/* 2. Responsive Top Unit Frames (Royal Blue Hero Left, Crimson/Gold Boss Right) */}
       <div className="relative z-20 grid grid-cols-2 items-start gap-1.5 px-2 pt-2 sm:flex sm:justify-between sm:gap-3 sm:px-4 sm:pt-3">
-        {/* HERO UNIT FRAME */}
-        <div className="min-w-0 rounded-lg border border-[#c99a4b]/45 bg-[#120e0b]/90 px-2 py-1.5 backdrop-blur-sm sm:w-[290px] sm:px-3 sm:py-2">
+        {/* HERO UNIT FRAME (Royal Sapphire & Gold) */}
+        <div className="min-w-0 rounded-xl border-2 border-[#fde047] bg-[#1e3a6d]/90 px-2 py-1.5 shadow-lg backdrop-blur-sm sm:w-[290px] sm:px-3 sm:py-2">
           <div className="flex items-center justify-between gap-1">
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="shrink-0 rounded border border-[#c99a4b]/70 bg-[#2a1f12] px-1 py-0.5 font-mono text-[9px] font-bold text-[#ebd08d] sm:px-1.5 sm:text-[10px]">
+              <span className="shrink-0 rounded-md border border-[#fef08a] bg-gradient-to-b from-[#f59e0b] to-[#b45309] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white shadow sm:text-[10px]">
                 LV.{state.rpg.level}
               </span>
-              <span className="truncate font-display text-[10.5px] font-bold tracking-wider text-[#f3e6cc] sm:text-xs">
+              <span className="truncate font-display text-[11px] font-bold tracking-wide text-white drop-shadow sm:text-xs">
                 {hero.className}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {state.rpg.comboCount >= 2 && (
-                <span className="hidden items-center gap-0.5 rounded bg-[#4a2e0f] px-1 py-0.5 font-mono text-[9px] font-extrabold text-[#f5c76b] sm:flex">
+                <span className="hidden items-center gap-0.5 rounded-md bg-[#f59e0b] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white sm:flex">
                   <Sparkles className="h-2.5 w-2.5" /> ×{state.rpg.comboCount}
                 </span>
               )}
               {state.playerShield > 0 && (
-                <span className="flex items-center gap-0.5 rounded border border-[#49b87c]/70 bg-[#123322] px-1 py-0.5 font-mono text-[9.5px] font-bold text-[#7ee3ad] sm:px-1.5 sm:text-[10px]">
+                <span className="flex items-center gap-0.5 rounded-md border border-[#86efac] bg-[#15803d] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-white shadow sm:text-[10px]">
                   <Shield className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> {state.playerShield}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="relative mt-1 h-3.5 w-full overflow-hidden rounded border border-[#4a3723] bg-[#1a130e] sm:mt-1.5 sm:h-4">
+          <div className="relative mt-1 h-4 w-full overflow-hidden rounded-full border-2 border-[#93c5fd]/60 bg-[#0f1e3a] sm:mt-1.5 sm:h-4.5">
             <motion.div
-              className="h-full bg-gradient-to-r from-[#8f2626] via-[#c93b3b] to-[#df5949]"
+              className="h-full bg-gradient-to-r from-[#16a34a] via-[#22c55e] to-[#4ade80]"
               initial={false}
               animate={{ width: `${heroHpPct}%` }}
               transition={{ type: 'spring', stiffness: 220, damping: 26 }}
             />
-            <div className="absolute inset-0 flex items-center justify-center gap-1 font-mono text-[9px] font-bold text-[#fff5e6] drop-shadow sm:text-[10px]">
+            <div className="absolute inset-0 flex items-center justify-center gap-1 font-mono text-[9.5px] font-extrabold text-white drop-shadow sm:text-[10px]">
               <Heart className="h-2.5 w-2.5 fill-current" /> {state.playerHp}/{state.playerMaxHp}
             </div>
           </div>
 
-          {/* XP + Relics row (compact on mobile) */}
           <div className="mt-1 flex items-center justify-between gap-1.5">
             <div className="flex flex-1 items-center gap-1">
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#241b14] sm:h-1.5">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#0f1e3a]">
                 <div
-                  className="h-full bg-gradient-to-r from-[#b88635] to-[#f2cf7e]"
+                  className="h-full bg-gradient-to-r from-[#f59e0b] to-[#fde047]"
                   style={{ width: `${xpPct}%` }}
                 />
               </div>
-              <span className="hidden font-mono text-[9px] text-[#c7b08a] sm:inline">
+              <span className="hidden font-mono text-[9px] font-bold text-[#fef08a] sm:inline">
                 XP {state.rpg.xp}/{state.rpg.xpToNext}
               </span>
             </div>
@@ -444,9 +442,9 @@ export const DungeonArena: React.FC<DungeonArenaProps> = ({
                   <span
                     key={id}
                     title={`${r.name}: ${r.description}`}
-                    className="rounded border border-[#c99a4b]/50 bg-[#261c12] px-1 py-0.2 font-mono text-[8px] font-semibold text-[#ebd08d] sm:px-1.5 sm:text-[8.5px]"
+                    className="rounded border border-[#fde047]/80 bg-[#78350f]/90 px-1 py-0.2 font-mono text-[8px] font-bold text-[#fef08a] sm:px-1.5 sm:text-[8.5px]"
                   >
-                    ✦ {r.name.split(' ')[0]}
+                    ★ {r.name.split(' ')[0]}
                   </span>
                 );
               })}
@@ -454,7 +452,7 @@ export const DungeonArena: React.FC<DungeonArenaProps> = ({
           </div>
         </div>
 
-        {/* CENTER: Arcane Telemetry + Math Lens (Desktop) */}
+        {/* CENTER: Sunlit Oak Math Lens Button (Desktop) */}
         <div className="hidden flex-col items-center gap-1.5 md:flex">
           <button
             type="button"
@@ -463,81 +461,81 @@ export const DungeonArena: React.FC<DungeonArenaProps> = ({
               e.stopPropagation();
               onOpenMathLens();
             }}
-            className="flex items-center gap-2 rounded-lg border border-[#c99a4b]/50 bg-[#14100c]/88 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#ebd08d] backdrop-blur-sm transition hover:border-[#ebd08d] hover:bg-[#231a12]"
-            title="Live 2D Matrix & Analysis Kurve + Beweise öffnen [G]"
+            className="flex items-center gap-2 rounded-xl border-2 border-[#fde047] bg-[#3b2514]/92 px-3 py-1.5 font-mono text-[11px] font-bold text-[#fff8ea] shadow-md backdrop-blur-sm transition hover:brightness-110"
+            title="Live 2D Matrix & Analysis Kurve öffnen [G]"
           >
-            <Eye className="h-3.5 w-3.5 text-[#65c6bf]" />
+            <Eye className="h-3.5 w-3.5 text-[#38bdf8]" />
             <span>
               det(A)={fmtNum(detVal, 1)} · x₀={fmtNum(state.analysis.x0, 1)}
             </span>
-            <span className="rounded bg-[#2b2116] px-1.5 py-0.5 text-[9px] text-[#c99a4b]">
+            <span className="rounded bg-[#2563eb] px-1.5 py-0.5 text-[9px] font-extrabold text-white">
               LINSE [G]
             </span>
           </button>
 
           <div className="flex items-center gap-1.5 font-mono text-[10px]">
             {state.linalg.singularLock && (
-              <span className="animate-pulse rounded border border-[#e04848] bg-[#3b1212]/95 px-2 py-0.5 font-bold text-[#ffcccc]">
+              <span className="animate-pulse rounded-md border-2 border-[#fca5a5] bg-[#dc2626] px-2 py-0.5 font-extrabold text-white shadow">
                 ⚠ SINGULAR LOCK (det=0!)
               </span>
             )}
             {state.analysis.divergenceStacks > 0 && (
-              <span className="animate-pulse rounded border border-[#e04848] bg-[#3b1212]/95 px-2 py-0.5 font-bold text-[#ffcccc]">
+              <span className="animate-pulse rounded-md border-2 border-[#fca5a5] bg-[#dc2626] px-2 py-0.5 font-extrabold text-white shadow">
                 🔥 DIVERGENZ ×{state.analysis.divergenceStacks}
               </span>
             )}
             {state.analysis.epsilonWard && (
-              <span className="rounded border border-[#49b87c] bg-[#103020]/95 px-2 py-0.5 font-bold text-[#8ef0ba]">
-                🛡 ε-δ PARRY-ZONE ×2.2!
+              <span className="rounded-md border-2 border-[#86efac] bg-[#16a34a] px-2 py-0.5 font-extrabold text-white shadow">
+                🛡 ε-δ PARRY ×2.2!
               </span>
             )}
           </div>
         </div>
 
-        {/* BOSS RAID FRAME */}
-        <div className="min-w-0 rounded-lg border border-[#b83232]/55 bg-[#150d0c]/90 px-2 py-1.5 backdrop-blur-sm sm:w-[290px] sm:px-3 sm:py-2">
+        {/* BOSS RAID FRAME (Ruby Crimson & Gold) */}
+        <div className="min-w-0 rounded-xl border-2 border-[#fde047] bg-[#6e1c1c]/90 px-2 py-1.5 shadow-lg backdrop-blur-sm sm:w-[290px] sm:px-3 sm:py-2">
           <div className="flex items-center justify-between gap-1">
-            <span className="truncate font-display text-[10.5px] font-bold tracking-wider text-[#f5dec3] sm:text-xs">
+            <span className="truncate font-display text-[11px] font-bold tracking-wide text-white drop-shadow sm:text-xs">
               {boss.name}
             </span>
             <div className="flex shrink-0 items-center gap-1">
               {state.bossShield > 0 && (
-                <span className="flex items-center gap-0.5 rounded border border-[#4ab3ad]/70 bg-[#122b2b] px-1 py-0.5 font-mono text-[9px] font-bold text-[#7adbd5] sm:px-1.5 sm:text-[10px]">
+                <span className="flex items-center gap-0.5 rounded-md border border-[#93c5fd] bg-[#2563eb] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white sm:text-[10px]">
                   <Shield className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> {state.bossShield}
                 </span>
               )}
-              <span className="flex items-center gap-0.5 rounded border border-[#c93b3b]/70 bg-[#361111] px-1 py-0.5 font-mono text-[9px] font-bold text-[#ffb8b8] sm:px-1.5 sm:text-[10px]">
+              <span className="flex items-center gap-0.5 rounded-md border border-[#fef08a] bg-[#991b1b] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-[#fef08a] sm:text-[10px]">
                 <Skull className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> LV.{boss.level}
               </span>
             </div>
           </div>
 
-          <div className="relative mt-1 h-3.5 w-full overflow-hidden rounded border border-[#5c2622] bg-[#1b0f0e] sm:mt-1.5 sm:h-4">
+          <div className="relative mt-1 h-4 w-full overflow-hidden rounded-full border-2 border-[#fca5a5]/60 bg-[#360d0d] sm:mt-1.5 sm:h-4.5">
             <motion.div
-              className="h-full bg-gradient-to-r from-[#7d1919] via-[#bd2c2c] to-[#d97736]"
+              className="h-full bg-gradient-to-r from-[#dc2626] via-[#ef4444] to-[#f97316]"
               initial={false}
               animate={{ width: `${bossHpPct}%` }}
               transition={{ type: 'spring', stiffness: 200, damping: 24 }}
             />
-            <div className="absolute inset-0 flex items-center justify-center font-mono text-[9px] font-extrabold text-[#fff4e6] drop-shadow sm:text-[10px]">
+            <div className="absolute inset-0 flex items-center justify-center font-mono text-[9.5px] font-extrabold text-white drop-shadow sm:text-[10px]">
               {state.bossHp}/{state.bossMaxHp} HP
             </div>
           </div>
 
           <div className="mt-1 flex items-center justify-between gap-1 text-[9.5px] sm:mt-1.5 sm:text-[10.5px]">
-            <div className="flex min-w-0 items-center gap-1 text-[#f09c8d]">
+            <div className="flex min-w-0 items-center gap-1 text-[#fef08a]">
               {intent.type === 'singular_lock' || intent.type === 'divergence_hazard' ? (
-                <AlertTriangle className="h-3 w-3 shrink-0 animate-pulse text-[#f0654a]" />
+                <AlertTriangle className="h-3 w-3 shrink-0 animate-pulse text-[#fde047]" />
               ) : (
-                <Swords className="h-3 w-3 shrink-0 text-[#e05252]" />
+                <Swords className="h-3 w-3 shrink-0 text-[#fde047]" />
               )}
-              <span className="truncate font-semibold">{intent.name}</span>
+              <span className="truncate font-bold">{intent.name}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="katex-compact hidden text-[#e6c8a2] md:inline">
+              <span className="katex-compact hidden text-[#fff8ea] md:inline">
                 <KaTeXMath latex={intent.formulaLatex} />
               </span>
-              <span className="rounded border border-[#c93b3b]/70 bg-[#3a1212] px-1 py-0.2 font-mono text-[9.5px] font-extrabold text-[#ffd1c7] sm:px-1.5 sm:text-[10px]">
+              <span className="rounded-md border border-[#fde047] bg-[#b91c1c] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-white shadow sm:text-[10px]">
                 {totalIntentDmg} DMG
               </span>
             </div>
@@ -688,19 +686,19 @@ export const DungeonArena: React.FC<DungeonArenaProps> = ({
       {state.toast && !parryState?.active && (
         <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-20 w-[94%] max-w-xl -translate-x-1/2 text-center sm:bottom-2.5">
           <div
-            className={`inline-block max-w-full truncate rounded-full border px-3 py-0.5 font-mono text-[10px] font-semibold backdrop-blur-md sm:px-4 sm:py-1 sm:text-[11px] ${
+            className={`inline-block max-w-full truncate rounded-full border-2 px-3 py-0.5 font-mono text-[10px] font-extrabold shadow-lg backdrop-blur-md sm:px-4 sm:py-1 sm:text-[11px] ${
               state.toast.tone === 'gold'
-                ? 'border-[#e8c47a]/70 bg-[#2b1e0c]/92 text-[#ffe8a6]'
+                ? 'border-[#fef08a] bg-[#b45309]/95 text-white'
                 : state.toast.tone === 'crimson'
-                  ? 'border-[#d94848]/70 bg-[#2e1010]/92 text-[#ffccc7]'
+                  ? 'border-[#fca5a5] bg-[#b91c1c]/95 text-white'
                   : state.toast.tone === 'emerald'
-                    ? 'border-[#49b87c]/70 bg-[#10291c]/92 text-[#b7f5d4]'
-                    : 'border-[#c99a4b]/45 bg-[#14100c]/90 text-[#ead8b8]'
+                    ? 'border-[#86efac] bg-[#15803d]/95 text-white'
+                    : 'border-[#fde047] bg-[#3b2514]/95 text-[#fff8ea]'
             }`}
           >
-            <span className="font-bold">{state.toast.title}</span>
-            <span className="mx-1 opacity-50">·</span>
-            <span className="font-normal opacity-90">{state.toast.detail}</span>
+            <span>{state.toast.title}</span>
+            <span className="mx-1 opacity-60">·</span>
+            <span className="font-semibold opacity-95">{state.toast.detail}</span>
           </div>
         </div>
       )}
