@@ -3,8 +3,8 @@ import type { BossDef } from '../game/types';
 export const BOSSES: Record<string, BossDef> = {
   nullspace_golem: {
     id: 'nullspace_golem',
-    name: 'NULLSPACE GOLEM',
-    title: 'Dungeon Torwächter // Elite Miniboss',
+    name: 'Kristall-Golem',
+    title: 'Torwächter // Arena-Boss I',
     tier: 'miniboss',
     level: 2,
     discipline: 'linalg',
@@ -18,7 +18,7 @@ export const BOSSES: Record<string, BossDef> = {
       [1, 2],
     ],
     functionId: 'cubic_wave',
-    flavor: 'Ein steinerner Wächter des Kerns — perfekt zum Aufwärmen deiner Combos!',
+    flavor: 'Ein steinerner Wächter — perfekt zum Aufwärmen deiner Combos!',
     sigil: 'golem',
     intents: [
       {
@@ -36,7 +36,7 @@ export const BOSSES: Record<string, BossDef> = {
         name: 'Scher-Stoß',
         type: 'skew_debuff',
         damage: 11,
-        description: 'Schleudert einen Skew-Vektor (mit Gram-Schmidt reinigen!) + 11 DMG.',
+        description: 'Schleudert einen Störvektor (mit Gram-Schmidt reinigen!) + 11 DMG.',
         formulaLatex: 'v_{\\mathrm{err}} = \\begin{pmatrix}1.3\\\\1.5\\end{pmatrix}',
         phase: 'linalg',
       },
@@ -45,8 +45,8 @@ export const BOSSES: Record<string, BossDef> = {
 
   singular_determinant: {
     id: 'singular_determinant',
-    name: 'THE SINGULAR DETERMINANT',
-    title: 'Raid Boss I // Herr der Rang-Kollapse',
+    name: 'Determinanten-Koloss',
+    title: 'Arena-Boss II // Herr der Rang-Kollapse',
     tier: 'raid_boss',
     level: 5,
     discipline: 'linalg',
@@ -59,22 +59,22 @@ export const BOSSES: Record<string, BossDef> = {
       [1, 2],
     ],
     functionId: 'cubic_wave',
-    flavor: 'Kollabiert den 2D-Raum auf eine Linie und bestraft nicht-invertierbare Züge!',
+    flavor: 'Sperrt deine Matrix auf det = 0 — brich sie mit Rang-Rettung!',
     sigil: 'determinant',
     intents: [
       {
         id: 'sd_collapse',
-        name: 'Singular Lock',
+        name: 'Matrix-Sperre',
         type: 'singular_lock',
         damage: 10,
         shieldGain: 6,
-        description: 'Setzt det(A) = 0! Stelle vollen Rang wieder her oder nimm +14 Piercing DMG.',
+        description: 'Setzt det(A) = 0! Spiel Rang-Rettung oder nimm Bonus-Schaden.',
         formulaLatex: '\\det(A) \\leftarrow 0,\\; \\mathrm{rg}(A) = 1',
         phase: 'linalg',
       },
       {
         id: 'sd_skew',
-        name: 'Skew-Vektor-Sturm',
+        name: 'Scher-Sturm',
         type: 'skew_debuff',
         damage: 14,
         description: 'Injiziert einen Störvektor (reinigen mit Gram-Schmidt) + 14 DMG.',
@@ -83,11 +83,11 @@ export const BOSSES: Record<string, BossDef> = {
       },
       {
         id: 'sd_crush',
-        name: 'Kern-Vernichtung',
+        name: 'Kern-Hammer',
         type: 'attack',
         damage: 17,
         shieldGain: 8,
-        description: 'Massiver Raid-Schlag für 17 DMG + 8 Boss-Schild.',
+        description: 'Massiver Schlag für 17 DMG + 8 Boss-Schild.',
         formulaLatex: '\\|A^2 v\\|_2',
         phase: 'linalg',
       },
@@ -96,8 +96,8 @@ export const BOSSES: Record<string, BossDef> = {
 
   divergent_series: {
     id: 'divergent_series',
-    name: 'DIVERGENT SERIES',
-    title: 'Raid Boss II // Endlose Harmonie',
+    name: 'Uhrwerk-Djinn',
+    title: 'Arena-Boss III // Endlose Reihe',
     tier: 'raid_boss',
     level: 8,
     discipline: 'analysis',
@@ -110,7 +110,7 @@ export const BOSSES: Record<string, BossDef> = {
       [1, 1],
     ],
     functionId: 'rational_hill',
-    flavor: 'Eskaliert jeden Zug weiter ins Unendliche — breche sie mit Konvergenzkriterien!',
+    flavor: 'Wird jeden Zug stärker — stoppe ihn mit Konvergenz-Bann!',
     sigil: 'series',
     intents: [
       {
@@ -119,24 +119,24 @@ export const BOSSES: Record<string, BossDef> = {
         type: 'divergence_hazard',
         damage: 9,
         attackDelta: 0.45,
-        description: 'Stapelt +2 Divergenz-DoT. Kontere mit Ratio / Root Test für Mega-Schaden!',
+        description: 'Stapelt +2 Divergenz-Fluch. Kontere mit Konvergenz-Bann!',
         formulaLatex: '\\sum_{n=1}^{\\infty} \\frac{1}{n} = \\infty',
         phase: 'analysis',
       },
       {
         id: 'ds_oscillate',
-        name: 'Oszillations-Welle',
+        name: 'Schock-Welle',
         type: 'oscillating_strike',
         damage: 16,
         attackDelta: 0.55,
         shieldGain: 6,
-        description: 'Angriff mit δ = 0.55. Wird durch ε-δ Ward komplett auf 0 DMG negiert!',
+        description: 'Wird durch ε-δ Schutzschild komplett auf 0 DMG negiert!',
         formulaLatex: '\\delta_{\\mathrm{atk}} = 0.55',
         phase: 'analysis',
       },
       {
         id: 'ds_unbounded',
-        name: 'Unbeschränkte Flut',
+        name: 'Endlos-Flut',
         type: 'attack',
         damage: 19,
         attackDelta: 0.72,
@@ -149,8 +149,8 @@ export const BOSSES: Record<string, BossDef> = {
 
   epsilon_delta_warden: {
     id: 'epsilon_delta_warden',
-    name: 'EPSILON-DELTA WARDEN',
-    title: 'Weltboss // Wächter der Klausur',
+    name: 'Himmelstitan',
+    title: 'Endboss // Wächter von Vectoria',
     tier: 'world_boss',
     level: 12,
     discipline: 'hybrid',

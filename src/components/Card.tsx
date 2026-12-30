@@ -38,6 +38,7 @@ export const Card: React.FC<CardProps> = ({
   if (!def) return null;
 
   const isLinAlg = def.discipline === 'linalg';
+  const isComboHighlight = Boolean(canPlay && preview?.highlight && preview.tone !== 'crimson');
 
   const cardSurface = upgraded
     ? 'card-vellum-forged'
@@ -45,10 +46,11 @@ export const Card: React.FC<CardProps> = ({
       ? 'card-vellum-linalg'
       : 'card-vellum-analysis';
 
-  // Hearthstone Mana Gem / Clash Royale Elixir Orb!
   const costBadgeCls = !canPlay
     ? 'border-[#b91c1c] bg-gradient-to-b from-[#ef4444] to-[#991b1b] text-white'
-    : 'border-[#fef08a] bg-gradient-to-b from-[#38bdf8] via-[#2563eb] to-[#1d4ed8] text-white shadow-[0_2px_6px_rgba(37,99,235,0.65)]';
+    : def.cost === 0
+      ? 'border-[#86efac] bg-gradient-to-b from-[#22c55e] to-[#15803d] text-white shadow-[0_2px_8px_rgba(34,197,94,0.6)]'
+      : 'border-[#fef08a] bg-gradient-to-b from-[#38bdf8] via-[#2563eb] to-[#1d4ed8] text-white shadow-[0_2px_6px_rgba(37,99,235,0.65)]';
 
   const bannerCls = isLinAlg
     ? 'bg-gradient-to-r from-[#1d5fb8] via-[#2b7be0] to-[#1d5fb8] text-white'
@@ -56,7 +58,7 @@ export const Card: React.FC<CardProps> = ({
 
   const previewCls =
     preview?.tone === 'gold'
-      ? 'border-[#d97706] bg-gradient-to-r from-[#fef08a] to-[#fde047] text-[#78350f]'
+      ? 'border-[#d97706] bg-gradient-to-r from-[#fef08a] to-[#fde047] text-[#78350f] shadow-sm'
       : preview?.tone === 'emerald'
         ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
         : preview?.tone === 'crimson'
@@ -71,8 +73,8 @@ export const Card: React.FC<CardProps> = ({
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
     setTilt({
-      rx: (0.5 - py) * 16,
-      ry: (px - 0.5) * 18,
+      rx: (0.5 - py) * 14,
+      ry: (px - 0.5) * 16,
       gx: px * 100,
       gy: py * 100,
     });
@@ -80,16 +82,16 @@ export const Card: React.FC<CardProps> = ({
 
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     setIsDragging(false);
-    if (canPlay && onPlay && info.offset.y < -60) {
+    if (canPlay && onPlay && info.offset.y < -55) {
       onPlay();
     }
   };
 
   const sizeCls = mobile
-    ? 'h-[192px] w-[158px] shrink-0 p-2'
+    ? 'h-[190px] w-[162px] shrink-0 p-2'
     : compact
-      ? 'h-[196px] w-[172px] p-2'
-      : 'h-[210px] w-[192px] p-2.5';
+      ? 'h-[196px] w-[174px] p-2'
+      : 'h-[208px] w-[192px] p-2.5';
 
   return (
     <motion.div
@@ -119,15 +121,19 @@ export const Card: React.FC<CardProps> = ({
             }
       }
       className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-xl ${cardSurface} ${
+        isComboHighlight
+          ? 'ring-[3px] ring-[#facc15] shadow-[0_0_22px_rgba(250,204,21,0.75)]'
+          : ''
+      } ${
         interactive && canPlay
           ? 'cursor-pointer active:scale-95 hover:-translate-y-1 hover:brightness-[1.03]'
           : interactive
-            ? 'cursor-not-allowed opacity-65 grayscale-[30%]'
+            ? 'cursor-not-allowed opacity-60 grayscale-[35%]'
             : ''
       } ${sizeCls}`}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-label={`${def.name}, Kost ${def.cost}. ${def.description}`}
+      aria-label={`${def.name}, ${def.cost} Mana. ${def.description}`}
       onKeyDown={(e) => {
         if (interactive && canPlay && onPlay && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
@@ -143,61 +149,68 @@ export const Card: React.FC<CardProps> = ({
         }}
       />
 
-      {/* Top Row: Mana Crystal + Topic Pill + Shortcut */}
+      {/* Top Row: Mana Crystal + Combo Callout Badge (or Topic) + Shortcut */}
       <div className="relative z-10 flex items-center justify-between gap-1">
         <div
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 font-display text-sm font-bold ${costBadgeCls}`}
+          title={`${def.cost} Mana`}
         >
           {def.cost}
         </div>
-        <span className="truncate font-mono text-[8.5px] font-extrabold uppercase tracking-wider text-[#6e4b26]">
-          {def.topicLabel}
-        </span>
-        {shortcut !== undefined ? (
+
+        {preview?.badge ? (
+          <span
+            className={`truncate rounded-full px-1.5 py-0.5 font-display text-[9px] font-extrabold tracking-wide shadow-sm ${
+              preview.tone === 'crimson'
+                ? 'bg-[#dc2626] text-white'
+                : preview.tone === 'emerald'
+                  ? 'bg-[#16a34a] text-white'
+                  : 'animate-pulse bg-[#ea580c] text-[#fef08a]'
+            }`}
+          >
+            {preview.badge}
+          </span>
+        ) : (
+          <span className="truncate font-display text-[10px] font-bold uppercase tracking-wide text-[#7c552b]">
+            {def.topicLabel}
+          </span>
+        )}
+
+        {shortcut !== undefined && (
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#c9a165] bg-[#f0dcb4] font-mono text-[10px] font-extrabold text-[#5c3c1b]">
             {shortcut}
           </span>
-        ) : (
-          <span className="font-mono text-[8.5px] font-bold text-[#8a6539]">a={def.sequenceValue}</span>
         )}
       </div>
 
       {/* Stylized Banner Ribbon Title */}
       <div className={`relative z-10 mt-1 rounded-md px-1.5 py-0.5 text-center shadow-sm ${bannerCls}`}>
-        <h3 className="truncate font-display text-[12px] font-bold tracking-wide drop-shadow-sm">
+        <h3 className="truncate font-display text-[12.5px] font-bold tracking-wide drop-shadow-sm">
           {def.name}
           {upgraded && <span className="ml-1 text-[#fef08a]">+1</span>}
         </h3>
       </div>
 
-      {/* Clean Cream Formula Medallion */}
-      <div className="relative z-10 my-1 flex min-h-[38px] items-center justify-center overflow-hidden rounded-lg border-2 border-[#d4b077] bg-[#fffdf7] px-1.5 py-1 text-[#24160a] shadow-inner">
-        <div className="katex-card flex max-w-full items-center justify-center text-center">
-          <KaTeXMath latex={def.formulaLatex} />
-        </div>
-      </div>
-
-      {/* Bold Live Effect Badge */}
+      {/* BIG Unmistakable Action Readout (What happens RIGHT NOW if I tap this!) */}
       {preview && (
         <div
-          className={`relative z-10 mb-1 truncate rounded-md border px-1.5 py-0.5 text-center font-mono text-[9.5px] font-extrabold ${previewCls} ${
-            preview.highlight ? 'animate-pulse' : ''
-          }`}
+          className={`relative z-10 mt-1.5 truncate rounded-lg border-2 px-1.5 py-1 text-center font-display text-[11px] font-extrabold ${previewCls}`}
         >
           {preview.label}
         </div>
       )}
 
-      {/* Readable Dark Ink Description */}
+      {/* Compact Subtle Magic Formula Rune */}
+      <div className="relative z-10 my-1 flex min-h-[30px] items-center justify-center overflow-hidden rounded-lg border border-[#dec08c] bg-[#fffdf7]/90 px-1 py-0.5 text-[#3b2512]">
+        <div className="katex-card flex max-w-full items-center justify-center text-center opacity-90">
+          <KaTeXMath latex={def.formulaLatex} />
+        </div>
+      </div>
+
+      {/* One Crisp, Human-Readable German Sentence */}
       <p className="relative z-10 line-clamp-2 text-center text-[10.5px] font-bold leading-[1.25] text-[#3d2814]">
         {def.description}
       </p>
-
-      {/* Bottom Tag */}
-      <div className="relative z-10 mt-1 flex items-center justify-between border-t border-[#d9ba86] pt-0.5 font-mono text-[8px] font-bold uppercase tracking-wider text-[#7d5a32]">
-        <span>{def.tag ?? def.kind}</span>
-        <span>aₙ={def.sequenceValue}</span>
-      </div>
     </motion.div>
   );
 };

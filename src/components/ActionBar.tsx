@@ -1,5 +1,6 @@
 import React from 'react';
 import { Flame, FlaskRound, Layers, ShieldAlert, Sparkles, Zap } from 'lucide-react';
+import { CARDS } from '../data/cards';
 import { HERO_CLASSES } from '../data/rpg';
 import type { GameState } from '../game/types';
 
@@ -23,6 +24,13 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   const canUseHp =
     state.rpg.hpPotions > 0 && state.playerHp < state.playerMaxHp && !state.eigenChallenge && !parryActive;
   const canUseMana = state.rpg.manaPotions > 0 && !state.eigenChallenge && !parryActive;
+
+  // Pulse "Zug Beenden" gently when the player has 0 playable cards left!
+  const hasPlayableCard = state.hand.some((c) => {
+    const def = CARDS[c.defId];
+    return def && ((state.sandboxMode && state.infiniteEnergy) || state.energy >= def.cost);
+  });
+  const readyToEndTurn = !hasPlayableCard && !overdriveReady && !parryActive && !state.eigenChallenge;
 
   return (
     <div className="panel-iron flex flex-col gap-2 rounded-xl px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 sm:py-2">
@@ -53,24 +61,26 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 border-l border-[#6b4829] pl-2 font-mono text-[10.5px] font-bold text-[#f2d9aa] sm:gap-2 sm:pl-3 sm:text-[11px]">
-            <span className="flex items-center gap-1" title="Nachziehstapel">
+            <span className="flex items-center gap-1" title="Karten im Deck">
               <Layers className="h-3.5 w-3.5 text-[#f5c44e]" /> {state.drawPile.length}
             </span>
-            <span className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">Ablage {state.discardPile.length}</span>
           </div>
         </div>
 
-        {/* Chunky 3D Clash Royale End Turn Button */}
+        {/* Chunky 3D End Turn Button — glows green/gold when Mana is spent! */}
         <button
           type="button"
           id="btn-end-turn"
           onClick={onEndTurn}
           disabled={Boolean(state.eigenChallenge) || parryActive}
-          className="flex min-h-[36px] items-center gap-1.5 rounded-xl border-2 border-[#fde047] border-b-4 border-b-[#9a3412] bg-gradient-to-b from-[#f59e0b] via-[#ea580c] to-[#dc2626] px-3.5 py-1 font-display text-xs font-bold uppercase tracking-wide text-white shadow-md transition hover:brightness-110 active:translate-y-[2px] disabled:opacity-50 sm:order-3 sm:px-4 sm:text-sm"
+          className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border-2 border-b-4 px-3.5 py-1 font-display text-xs font-extrabold uppercase tracking-wide text-white shadow-md transition hover:brightness-110 active:translate-y-[2px] disabled:opacity-50 sm:order-3 sm:px-4 sm:text-sm ${
+            readyToEndTurn
+              ? 'animate-pulse border-[#86efac] border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] shadow-[0_0_22px_rgba(34,197,94,0.7)]'
+              : 'border-[#fde047] border-b-[#9a3412] bg-gradient-to-b from-[#f59e0b] via-[#ea580c] to-[#dc2626]'
+          }`}
         >
           <ShieldAlert className="h-4 w-4 text-[#fef08a]" />
-          <span>Zug Beenden</span>
+          <span>{readyToEndTurn ? 'Bereit! Zug Beenden' : 'Zug Beenden'}</span>
           <span className="hidden rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-[#fef9c3] sm:inline">
             Space
           </span>
@@ -85,15 +95,14 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           onClick={() => onUsePotion('hp')}
           disabled={!canUseHp}
           title="Heiltrank (+25 HP) · Taste [Q]"
-          className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
+          className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border-2 px-2 py-1 font-display text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${
             canUseHp
               ? 'border-[#86efac] border-b-4 border-b-[#166534] bg-gradient-to-b from-[#22c55e] to-[#16a34a] text-white hover:brightness-110 active:translate-y-[2px]'
               : 'cursor-not-allowed border-[#523822] bg-[#26180d] text-[#7a5d42]'
           }`}
         >
           <FlaskRound className="h-3.5 w-3.5 shrink-0" />
-          <span>HP ×{state.rpg.hpPotions}</span>
-          <span className="hidden rounded bg-black/25 px-1 text-[9px] sm:inline">Q</span>
+          <span>Heilen ×{state.rpg.hpPotions}</span>
         </button>
 
         <button
@@ -101,8 +110,8 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           id="btn-potion-mana"
           onClick={() => onUsePotion('mana')}
           disabled={!canUseMana}
-          title="Mana-Elixier (+2 Energie) · Taste [W]"
-          className={`flex min-h-[34px] items-center justify-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
+          title="Mana-Elixier (+2 Mana) · Taste [W]"
+          className={`flex min-h-[34px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border-2 px-2 py-1 font-display text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${
             canUseMana
               ? 'border-[#93c5fd] border-b-4 border-b-[#1e40af] bg-gradient-to-b from-[#3b82f6] to-[#2563eb] text-white hover:brightness-110 active:translate-y-[2px]'
               : 'cursor-not-allowed border-[#523822] bg-[#26180d] text-[#7a5d42]'
@@ -110,7 +119,6 @@ export const ActionBar: React.FC<ActionBarProps> = ({
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" />
           <span>Mana ×{state.rpg.manaPotions}</span>
-          <span className="hidden rounded bg-black/25 px-1 text-[9px] sm:inline">W</span>
         </button>
 
         <button
@@ -119,9 +127,9 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           onClick={onUseOverdrive}
           disabled={!overdriveReady}
           title={`${hero.ultimateName}: ${hero.ultimateDesc} · Taste [R]`}
-          className={`relative flex min-h-[34px] items-center justify-center overflow-hidden rounded-lg border-2 px-2 py-1 font-display text-[11px] font-bold tracking-wide transition sm:px-3 sm:text-xs ${
+          className={`relative flex min-h-[34px] items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border-2 px-2 py-1 font-display text-[11px] font-bold tracking-wide transition sm:px-3 sm:text-xs ${
             overdriveReady
-              ? 'animate-pulse border-[#fef08a] border-b-4 border-b-[#a16207] bg-gradient-to-b from-[#facc15] via-[#f59e0b] to-[#d97706] text-[#3b1c04] shadow-[0_0_20px_rgba(250,204,21,0.7)] hover:brightness-110 active:translate-y-[2px]'
+              ? 'animate-pulse border-[#fef08a] border-b-4 border-b-[#a16207] bg-gradient-to-b from-[#facc15] via-[#f59e0b] to-[#d97706] text-[#3b1c04] shadow-[0_0_20px_rgba(250,204,21,0.75)] hover:brightness-110 active:translate-y-[2px]'
               : 'cursor-not-allowed border-[#7a562d] bg-[#26180d] text-[#f2d9aa]'
           }`}
         >

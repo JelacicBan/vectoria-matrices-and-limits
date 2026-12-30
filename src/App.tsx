@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   Eye,
   FlaskConical,
   Home,
+  Lightbulb,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -28,6 +30,8 @@ export function App() {
   const [state, dispatch] = useReducer(combatReducer, undefined, createInitialGameState);
   const [proofOpen, setProofOpen] = useState(false);
   const [mathLensOpen, setMathLensOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [showTips, setShowTips] = useState(true);
   const [audioOn, setAudioOn] = useState(true);
   const [vfxTrigger, setVfxTrigger] = useState<{ nonce: number; kind: SpellVfxKind } | null>(null);
   const [parryState, setParryState] = useState<ActiveParryState | null>(null);
@@ -84,6 +88,9 @@ export function App() {
       const inst = state.hand.find((c) => c.uid === cardUid);
       const def = inst ? CARDS[inst.defId] : null;
       sfx.playCardSnap();
+      if (state.rpg.comboCount >= 1) {
+        sfx.playComboPop(state.rpg.comboCount + 1);
+      }
       if (def) {
         if (def.kind === 'skill') {
           fireVfx('shield');
@@ -97,25 +104,27 @@ export function App() {
       }
       dispatch({ type: 'PLAY_CARD', cardUid });
     },
-    [state.hand, parryState, fireVfx],
+    [state.hand, state.rpg.comboCount, parryState, fireVfx],
   );
 
-  // Trigger real-time ε-δ Parry Mini-Game when ending turn!
+  // Fair & exciting Parry Mini-Game with generous green window and windup sound!
   const handleStartEndTurnParry = useCallback(() => {
     if (parryState?.active || state.eigenChallenge) return;
+    setToolsMenuOpen(false);
     const incomingDmg = currentIntent.damage + difficultyBonus;
     if (incomingDmg <= 0) {
       dispatch({ type: 'END_TURN', parryResult: 'miss' });
       return;
     }
+    sfx.playParryWindup();
     const hasEpsWard = Boolean(state.analysis.epsilonWard);
-    const zoneCenter = 0.56 + ((state.turn * 17) % 20) / 100; // Varies nicely between 0.56 and 0.75
+    const zoneCenter = 0.56 + ((state.turn * 17) % 18) / 100;
     setParryState({
       active: true,
       bossAttackName: currentIntent.name,
       incomingDmg,
       zoneCenter,
-      zoneHalfWidth: hasEpsWard ? 0.16 : 0.085,
+      zoneHalfWidth: hasEpsWard ? 0.2 : 0.115,
     });
   }, [parryState, state.eigenChallenge, currentIntent, difficultyBonus, state.analysis.epsilonWard, state.turn]);
 
@@ -159,7 +168,7 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (state.screen !== 'battle') return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      if (parryState?.active) return; // Parry listener captures Space!
+      if (parryState?.active) return;
 
       const key = e.key.toLowerCase();
       if (key === 'g') {
@@ -315,9 +324,9 @@ export function App() {
             key={`shake_${state.shakeNonce}`}
             className={`mx-auto flex min-h-[100dvh] max-w-[1380px] flex-col justify-between px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:py-2 ${shakeClass}`}
           >
-            {/* ── TOP OAK & GOLD ROYAL HEADER ──────────────────────── */}
-            <header className="panel-iron flex items-center justify-between gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-3.5">
-              <div className="flex items-center gap-1.5 sm:gap-2.5">
+            {/* ── CLEAN, UNCLUTTERED ROYAL OAK HEADER ──────────────── */}
+            <header className="panel-iron relative z-30 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 sm:px-3.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'RETURN_TITLE' })}
@@ -328,70 +337,109 @@ export function App() {
                   <span className="hidden sm:inline">VECTORIA</span>
                 </button>
 
-                <span className="rounded-lg border-2 border-[#b88940] bg-[#291a0e] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a] sm:text-[10.5px]">
-                  Z{state.turn}
-                </span>
-
-                {/* Compact Mobile Boss Step + Gold */}
-                <span className="rounded-lg border-2 border-[#fde047] bg-[#b45309] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white md:hidden">
+                {/* Mobile compact boss + gold pill */}
+                <span className="whitespace-nowrap rounded-lg border-2 border-[#fde047] bg-[#b45309] px-2 py-0.5 font-display text-[11px] font-bold text-white md:hidden">
                   {state.bossIndex + 1}/{state.bossOrder.length} · {state.rpg.gold}g
                 </span>
 
                 <DungeonMapBar state={state} />
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              {/* Clean 2-Button Right Cluster: Mathe & Tools Dropdown + Audio */}
+              <div className="relative flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
-                  id="btn-toggle-lens"
-                  onClick={() => setMathLensOpen((o) => !o)}
-                  className="flex items-center gap-1 rounded-lg border-2 border-[#93c5fd] bg-[#2563eb] px-2 py-1 font-mono text-[10.5px] font-extrabold text-white shadow transition hover:brightness-110 sm:px-2.5 sm:text-[11px]"
-                  title="Live 2D Matrix & Kurve öffnen [G]"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Linse [G]</span>
-                </button>
-
-                <button
-                  type="button"
-                  id="btn-toggle-sandbox"
-                  onClick={() => dispatch({ type: 'TOGGLE_SANDBOX' })}
-                  className={`flex items-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
-                    state.sandboxMode
-                      ? 'border-[#fef08a] bg-[#d97706] text-white shadow'
-                      : 'border-[#8a6035] bg-[#291a0e] text-[#f2d9aa] hover:border-[#fde047]'
+                  id="btn-tools-menu"
+                  onClick={() => setToolsMenuOpen((o) => !o)}
+                  className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border-2 px-2.5 py-1 font-display text-xs font-bold transition ${
+                    toolsMenuOpen
+                      ? 'border-[#fef08a] bg-[#d97706] text-white'
+                      : 'border-[#b88940] bg-[#291a0e] text-[#fef08a] hover:border-[#fde047]'
                   }`}
-                  title="Sandbox Lab"
                 >
-                  <FlaskConical className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sandbox</span>
-                </button>
-
-                <button
-                  type="button"
-                  id="btn-toggle-proof"
-                  onClick={() => setProofOpen((o) => !o)}
-                  className={`flex items-center gap-1 rounded-lg border-2 px-2 py-1 font-mono text-[10.5px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
-                    proofOpen
-                      ? 'border-[#fef08a] bg-[#d97706] text-white shadow'
-                      : 'border-[#8a6035] bg-[#291a0e] text-[#f2d9aa] hover:border-[#fde047]'
-                  }`}
-                  title="Grimoire Beweis-Buch [P]"
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Beweise</span>
-                  <span>({state.proofLog.length})</span>
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span className="sm:hidden">Mathe</span>
+                  <span className="hidden sm:inline">Mathe & Extras</span>
+                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition ${toolsMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 <button
                   type="button"
                   id="btn-toggle-audio"
                   onClick={() => setAudioOn((a) => !a)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#8a6035] bg-[#291a0e] text-[#fef08a] transition hover:border-[#fde047]"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[#8a6035] bg-[#291a0e] text-[#fef08a] transition hover:border-[#fde047]"
                   aria-label={audioOn ? 'Ton stummschalten' : 'Ton aktivieren'}
                 >
-                  {audioOn ? <Volume2 className="h-3.5 w-3.5 text-[#fde047]" /> : <VolumeX className="h-3.5 w-3.5 text-[#8a6d4b]" />}
+                  {audioOn ? <Volume2 className="h-4 w-4 text-[#fde047]" /> : <VolumeX className="h-4 w-4 text-[#8a6d4b]" />}
                 </button>
+
+                {/* Tidy Dropdown Menu for Optional Study / Dev Tools */}
+                {toolsMenuOpen && (
+                  <div className="panel-iron absolute right-0 top-10 z-50 w-56 space-y-1.5 rounded-xl p-2 shadow-2xl">
+                    <button
+                      type="button"
+                      id="btn-toggle-lens"
+                      onClick={() => {
+                        setMathLensOpen(true);
+                        setToolsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg bg-[#2563eb]/90 px-3 py-2 text-left font-display text-xs font-bold text-white transition hover:brightness-110"
+                    >
+                      <Eye className="h-4 w-4 text-[#bae6fd]" />
+                      <span>2D Mathe-Linse [G]</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      id="btn-toggle-proof"
+                      onClick={() => {
+                        setProofOpen(true);
+                        setToolsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg bg-[#3b2514] px-3 py-2 text-left font-display text-xs font-bold text-[#fef08a] transition hover:bg-[#4e321b]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <BookOpen className="h-4 w-4" /> Beweis-Buch [P]
+                      </span>
+                      <span className="rounded bg-[#b45309] px-1.5 py-0.5 font-mono text-[10px] text-white">
+                        {state.proofLog.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTips((t) => !t);
+                        setToolsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg bg-[#3b2514] px-3 py-2 text-left font-display text-xs font-bold text-[#f2d9aa] transition hover:bg-[#4e321b]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Lightbulb className="h-4 w-4 text-[#fde047]" /> Spiel-Tipps
+                      </span>
+                      <span className="font-mono text-[10px] text-[#86efac]">
+                        {showTips ? 'AN' : 'AUS'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      id="btn-toggle-sandbox"
+                      onClick={() => {
+                        dispatch({ type: 'TOGGLE_SANDBOX' });
+                        setToolsMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg bg-[#3b2514] px-3 py-2 text-left font-display text-xs font-bold text-[#f2d9aa] transition hover:bg-[#4e321b]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FlaskConical className="h-4 w-4 text-[#38bdf8]" /> Übungs-Sandbox
+                      </span>
+                      <span className="font-mono text-[10px] text-[#fde047]">
+                        {state.sandboxMode ? 'AN' : 'AUS'}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             </header>
 
@@ -408,7 +456,7 @@ export function App() {
               </div>
             )}
 
-            {/* ── FULL-VIEWPORT ANIMATED DUNGEON BATTLEFIELD ────────── */}
+            {/* ── FULL-VIEWPORT SUNLIT FANTASY BATTLEFIELD ──────────── */}
             <main className="my-1.5 flex flex-1 flex-col sm:my-2">
               <DungeonArena
                 state={state}
@@ -417,12 +465,13 @@ export function App() {
                 difficultyBonus={difficultyBonus}
                 vfxTrigger={vfxTrigger}
                 parryState={parryState}
+                showTips={showTips}
+                onDismissTips={() => setShowTips(false)}
                 onResolveParry={handleResolveParry}
-                onOpenMathLens={() => setMathLensOpen(true)}
               />
             </main>
 
-            {/* ── WROUGHT-IRON ACTION BAR + GRIMOIRE HAND FAN ──────── */}
+            {/* ── ACTION BAR + TACTILE HAND ────────────────────────── */}
             <footer className="space-y-1">
               <ActionBar
                 state={state}
