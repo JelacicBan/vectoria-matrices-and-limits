@@ -313,66 +313,74 @@ export function App() {
         {state.screen === 'battle' && (
           <div
             key={`shake_${state.shakeNonce}`}
-            className={`mx-auto flex min-h-screen max-w-[1380px] flex-col justify-between px-3 py-2 sm:px-5 ${shakeClass}`}
+            className={`mx-auto flex min-h-[100dvh] max-w-[1380px] flex-col justify-between px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:py-2 ${shakeClass}`}
           >
             {/* ── TOP WROUGHT-IRON DUNGEON BAR ─────────────────────── */}
-            <header className="panel-iron flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5">
-              <div className="flex items-center gap-2.5">
+            <header className="panel-iron flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 sm:px-3">
+              <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'RETURN_TITLE' })}
-                  className="flex items-center gap-1.5 rounded border border-[#594329] bg-[#1a130e] px-2.5 py-1 font-display text-xs font-bold tracking-wider text-[#ebd08d] transition hover:border-[#ebd08d]"
+                  className="flex items-center gap-1.5 rounded border border-[#594329] bg-[#1a130e] px-2 py-1 font-display text-xs font-bold tracking-wider text-[#ebd08d] transition hover:border-[#ebd08d]"
                   title="Zur Heldenauswahl"
                 >
                   <Home className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">VECTORIA</span>
                 </button>
 
-                <span className="rounded border border-[#5e472b] bg-[#1c140e] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#d9c49e]">
-                  ZUG {state.turn}
+                <span className="rounded border border-[#5e472b] bg-[#1c140e] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#d9c49e] sm:px-2 sm:text-[10.5px]">
+                  Z{state.turn}
+                </span>
+
+                {/* Compact Mobile Boss Step + Gold */}
+                <span className="rounded border border-[#5e472b] bg-[#1c140e] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ebd08d] md:hidden">
+                  {state.bossIndex + 1}/{state.bossOrder.length} · {state.rpg.gold}g
                 </span>
 
                 <DungeonMapBar state={state} />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   id="btn-toggle-lens"
                   onClick={() => setMathLensOpen((o) => !o)}
-                  className="flex items-center gap-1.5 rounded border border-[#4ab3ad]/55 bg-[#122626] px-2.5 py-1 font-mono text-[11px] font-bold text-[#9be8e2] transition hover:border-[#65c6bf]"
+                  className="flex items-center gap-1 rounded border border-[#4ab3ad]/55 bg-[#122626] px-2 py-1 font-mono text-[10.5px] font-bold text-[#9be8e2] transition hover:border-[#65c6bf] sm:px-2.5 sm:text-[11px]"
                   title="Live 2D Matrix & Kurve öffnen [G]"
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  <span>Linse [G]</span>
+                  <span className="hidden sm:inline">Linse [G]</span>
                 </button>
 
                 <button
                   type="button"
                   id="btn-toggle-sandbox"
                   onClick={() => dispatch({ type: 'TOGGLE_SANDBOX' })}
-                  className={`flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+                  className={`flex items-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
                     state.sandboxMode
                       ? 'border-[#e8c47a] bg-[#30200d] text-[#ffe6a3]'
                       : 'border-[#544028] bg-[#18120d] text-[#cbb692] hover:border-[#c99a4b]'
                   }`}
+                  title="Sandbox Lab"
                 >
                   <FlaskConical className="h-3.5 w-3.5" />
-                  <span>Sandbox</span>
+                  <span className="hidden sm:inline">Sandbox</span>
                 </button>
 
                 <button
                   type="button"
                   id="btn-toggle-proof"
                   onClick={() => setProofOpen((o) => !o)}
-                  className={`flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+                  className={`flex items-center gap-1 rounded border px-2 py-1 font-mono text-[10.5px] font-bold transition sm:px-2.5 sm:text-[11px] ${
                     proofOpen
                       ? 'border-[#e8c47a] bg-[#30200d] text-[#ffe6a3]'
                       : 'border-[#544028] bg-[#18120d] text-[#cbb692] hover:border-[#c99a4b]'
                   }`}
+                  title="Grimoire Beweis-Buch [P]"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span>Grimoire ({state.proofLog.length})</span>
+                  <span className="hidden sm:inline">Grimoire</span>
+                  <span>({state.proofLog.length})</span>
                 </button>
 
                 <button
@@ -401,7 +409,7 @@ export function App() {
             )}
 
             {/* ── FULL-VIEWPORT ANIMATED DUNGEON BATTLEFIELD ────────── */}
-            <main className="my-2 flex-1">
+            <main className="my-1.5 flex flex-1 flex-col sm:my-2">
               <DungeonArena
                 state={state}
                 boss={boss}

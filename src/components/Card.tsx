@@ -13,6 +13,8 @@ interface CardProps {
   preview?: LiveCardPreview | null;
   onPlay?: () => void;
   compact?: boolean;
+  mobile?: boolean;
+  disableDrag?: boolean;
   interactive?: boolean;
 }
 
@@ -24,6 +26,8 @@ export const Card: React.FC<CardProps> = ({
   preview,
   onPlay,
   compact = false,
+  mobile = false,
+  disableDrag = false,
   interactive = true,
 }) => {
   const def = CARDS[defId];
@@ -61,7 +65,7 @@ export const Card: React.FC<CardProps> = ({
             : 'border-[#c99a4b]/60 bg-[#291d0f] text-[#f5dca8]';
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!interactive || isDragging || !cardRef.current) return;
+    if (!interactive || isDragging || disableDrag || !cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
@@ -80,17 +84,23 @@ export const Card: React.FC<CardProps> = ({
     }
   };
 
+  const sizeCls = mobile
+    ? 'h-[192px] w-[158px] shrink-0 p-2'
+    : compact
+      ? 'h-[194px] w-[172px] p-2'
+      : 'h-[208px] w-[192px] p-2.5';
+
   return (
     <motion.div
       ref={cardRef}
-      drag={interactive && canPlay ? 'y' : false}
+      drag={interactive && canPlay && !disableDrag ? 'y' : false}
       dragSnapToOrigin
       dragElastic={0.22}
       dragConstraints={{ top: -160, bottom: 16 }}
       onDragStart={() => setIsDragging(true)}
       onDragEnd={handleDragEnd}
       onMouseEnter={() => {
-        if (interactive) sfx.playCardHover();
+        if (interactive && !disableDrag) sfx.playCardHover();
       }}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 })}
@@ -99,17 +109,21 @@ export const Card: React.FC<CardProps> = ({
           onPlay();
         }
       }}
-      style={{
-        transform: `perspective(820px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-        transition: isDragging ? 'none' : 'transform 130ms ease-out',
-      }}
+      style={
+        disableDrag
+          ? undefined
+          : {
+              transform: `perspective(820px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+              transition: isDragging ? 'none' : 'transform 130ms ease-out',
+            }
+      }
       className={`group relative flex select-none flex-col justify-between overflow-hidden rounded-lg ${cardSurface} ${
         interactive && canPlay
-          ? 'cursor-pointer hover:-translate-y-1 hover:brightness-110'
+          ? 'cursor-pointer active:scale-95 hover:-translate-y-1 hover:brightness-110'
           : interactive
             ? 'cursor-not-allowed opacity-60 grayscale-[35%]'
             : ''
-      } ${compact ? 'h-[194px] w-[172px] p-2' : 'h-[208px] w-[192px] p-2.5'}`}
+      } ${sizeCls}`}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
       aria-label={`${def.name}, Kost ${def.cost}. ${def.description}`}

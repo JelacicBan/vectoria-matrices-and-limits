@@ -22,13 +22,28 @@
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100dvh;
     margin: 0;
     padding: 0;
     background-color: #0e0b09;
     color: #efe3c8;
     font-family: var(--font-serif);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Warm parchment / iron grimoire textures */

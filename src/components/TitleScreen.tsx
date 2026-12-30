@@ -76,11 +76,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 }`}
               >
                 {/* Illustrated Character Portrait */}
-                <div className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-lg border border-[#4a3723]/70 bg-[radial-gradient(circle_at_50%_60%,rgba(196,144,64,0.18),rgba(12,9,7,0.95)_75%)]">
+                <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-lg border border-[#4a3723]/70 bg-[radial-gradient(circle_at_50%_60%,rgba(196,144,64,0.18),rgba(12,9,7,0.95)_75%)] sm:h-44">
                   <img
                     src={CLASS_ART[id]}
                     alt={hero.className}
-                    className={`h-40 w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.9)] transition duration-300 ${
+                    className={`h-28 w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.9)] transition duration-300 sm:h-40 ${
                       selected ? 'scale-105' : 'group-hover:scale-105'
                     }`}
                   />

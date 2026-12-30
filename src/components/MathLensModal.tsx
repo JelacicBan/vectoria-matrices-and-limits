@@ -28,7 +28,7 @@ export const MathLensModal: React.FC<MathLensModalProps> = ({
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            className="panel-iron w-full max-w-5xl rounded-xl p-4 sm:p-5"
+            className="panel-iron max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-xl p-3.5 sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between border-b border-[#4d3923] pb-2.5">
               <div>

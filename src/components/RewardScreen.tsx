@@ -139,7 +139,7 @@ export const RewardScreen: React.FC<RewardScreenProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-5">
               {state.rewardChoices.map((cardId) => (
                 <div key={cardId} className="flex flex-col items-center gap-2">
-                  <Card defId={cardId} canPlay interactive onPlay={() => onPickReward(cardId)} />
+                  <Card defId={cardId} canPlay interactive disableDrag onPlay={() => onPickReward(cardId)} />
                   <button
                     type="button"
                     onClick={() => onPickReward(cardId)}
