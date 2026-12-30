@@ -11,6 +11,16 @@ export type LaneSide = 'left' | 'right';
 export type TowerSlot = 'left' | 'right' | 'king';
 export type BattleMode = 'solo' | 'pvp_1v1' | 'coop_2v2';
 
+export type UnitArchetype =
+  | 'knight'
+  | 'golem'
+  | 'mage'
+  | 'dragon'
+  | 'phoenix'
+  | 'enemy_golem'
+  | 'enemy_imp'
+  | 'enemy_mage';
+
 export interface TowerState {
   slot: TowerSlot;
   hp: number;
@@ -23,16 +33,26 @@ export interface TowerState {
 export interface LaneUnit {
   id: number;
   side: 'player' | 'enemy';
-  isPartner?: boolean; // True for 2v2 Koop teammate units!
+  isPartner?: boolean;
   lane: LaneSide;
+  x: number; // 0..100 % horizontal arena position (real 2D steering!)
   y: number; // 0 (top enemy king) .. 100 (bottom player king)
+  vx: number;
+  vy: number;
+  facingX: number;
+  facingY: number;
   hp: number;
   maxHp: number;
   damage: number;
   speed: number;
+  range: number; // attack reach in % arena units
+  isRanged: boolean;
+  isFlying: boolean;
+  archetype: UnitArchetype;
   attackCd: number;
-  attackAnim: number; // 0..1 lunge animation timer
-  walkPhase: number; // continuous animation phase for smooth 60 FPS bounce
+  attackAnim: number; // 0..1 weapon windup -> swing -> follow-through
+  hitFlash: number; // 0..1 brief white hit flash
+  walkPhase: number; // continuous smooth walk/wing cycle
   splash: boolean;
   revivesLeft: number;
   counterClass: CounterClass;
@@ -43,12 +63,12 @@ export interface LaneUnit {
 
 export interface FlyingProjectile {
   id: number;
-  fromX: number; // 0..100 %
-  fromY: number; // 0..100 %
+  fromX: number;
+  fromY: number;
   toX: number;
   toY: number;
   progress: number; // 0..1
-  speed: number; // progress per second
+  speed: number;
   color: string;
   size: number;
 }
@@ -66,6 +86,7 @@ export interface LaneEvent {
   side?: 'player' | 'enemy';
   lane?: LaneSide;
   tower?: TowerSlot;
+  x?: number;
   y?: number;
   amount?: number;
   label?: string;
@@ -74,7 +95,7 @@ export interface LaneEvent {
 export interface LaneSimState {
   mode: BattleMode;
   arenaIndex: number;
-  timeLeft: number; // 90s -> 0s
+  timeLeft: number;
   doubleElixir: boolean;
   nextUnitId: number;
   enemySpawnTimer: number;
@@ -90,41 +111,84 @@ export interface LaneSimState {
 
 const ENEMY_MINION_TEMPLATES: {
   artPath: string;
+  archetype: UnitArchetype;
   label: string;
   counterClass: CounterClass;
   hp: number;
   dmg: number;
   speed: number;
+  range: number;
+  isRanged: boolean;
+  isFlying: boolean;
   splash: boolean;
 }[] = [
   {
     artPath: './art/unit_enemy_golem.webp',
+    archetype: 'enemy_golem',
     label: 'Magma-Golem',
     counterClass: 'tank',
     hp: 76,
     dmg: 14,
-    speed: 9.5,
+    speed: 9.2,
+    range: 7.5,
+    isRanged: false,
+    isFlying: false,
     splash: false,
   },
   {
     artPath: './art/unit_enemy_imp.webp',
+    archetype: 'enemy_imp',
     label: 'Feuer-Kobold',
     counterClass: 'breaker',
     hp: 38,
     dmg: 13,
-    speed: 17.5,
+    speed: 17.0,
+    range: 6.5,
+    isRanged: false,
+    isFlying: false,
     splash: false,
   },
   {
     artPath: './art/boss_series.webp',
+    archetype: 'enemy_mage',
     label: 'Divergenz-Geist',
     counterClass: 'splash',
     hp: 46,
     dmg: 12,
-    speed: 13.5,
+    speed: 12.5,
+    range: 17.5,
+    isRanged: true,
+    isFlying: true,
     splash: true,
   },
 ];
+
+function inferArchetype(artPath: string): {
+  archetype: UnitArchetype;
+  range: number;
+  isRanged: boolean;
+  isFlying: boolean;
+} {
+  if (artPath.includes('phoenix')) {
+    return { archetype: 'phoenix', range: 16.5, isRanged: true, isFlying: true };
+  }
+  if (artPath.includes('dragon')) {
+    return { archetype: 'dragon', range: 17.5, isRanged: true, isFlying: true };
+  }
+  if (artPath.includes('mage')) {
+    return { archetype: 'mage', range: 18.5, isRanged: true, isFlying: false };
+  }
+  if (artPath.includes('golem')) {
+    return { archetype: 'golem', range: 7.5, isRanged: false, isFlying: false };
+  }
+  return { archetype: 'knight', range: 7.2, isRanged: false, isFlying: false };
+}
+
+export function getTowerPosition(slot: TowerSlot, side: 'enemy' | 'player'): { x: number; y: number } {
+  const x = slot === 'king' ? 50 : slot === 'left' ? 26 : 74;
+  const y = side === 'enemy' ? (slot === 'king' ? 16.5 : 30.5) : slot === 'king' ? 83.5 : 70.5;
+  return { x, y };
+}
 
 export function createLaneSimState(
   arenaIndex: number,
@@ -136,7 +200,6 @@ export function createLaneSimState(
   const pTowerHp = Math.round((86 + (playerLevel - 1) * 10) * (mode === 'coop_2v2' ? 1.35 : 1));
   const pKingHp = Math.round((140 + (playerLevel - 1) * 14) * (mode === 'coop_2v2' ? 1.35 : 1));
 
-  // In 1v1 PvP both sides have symmetrical fair Tower HP!
   const eTowerHp = mode === 'pvp_1v1' ? pTowerHp : Math.round(arena.towerHp * coopMult);
   const eKingHp = mode === 'pvp_1v1' ? pKingHp : Math.round(arena.kingHp * coopMult);
 
@@ -146,7 +209,7 @@ export function createLaneSimState(
     timeLeft: 90,
     doubleElixir: false,
     nextUnitId: 1,
-    enemySpawnTimer: mode === 'pvp_1v1' ? 99999 : 2.6,
+    enemySpawnTimer: mode === 'pvp_1v1' ? 99999 : 2.5,
     enemyWaveCount: 0,
     enemyTowers: {
       left: { slot: 'left', hp: eTowerHp, maxHp: eTowerHp, shield: 0, fireCd: 0.6, hitFlash: 0 },
@@ -212,10 +275,6 @@ export function pickSmartLane(sim: LaneSimState): LaneSide {
   return 'right';
 }
 
-/**
- * Inspects the strongest threatening enemy unit on the selected lane and returns
- * the CounterClass that deals 1.5x counter damage against it!
- */
 export function getRecommendedCounterClass(
   sim: LaneSimState,
   lane: LaneSide,
@@ -257,10 +316,6 @@ function cloneSim(prev: LaneSimState): LaneSimState {
   };
 }
 
-/**
- * Deploys any card for either the local player ('player'), a 2v2 Koop partner ('player' + isPartner),
- * or a live 1v1 remote opponent ('enemy', mirrored from top to bottom!).
- */
 export function deployCardAction(
   prev: LaneSimState,
   side: 'player' | 'enemy',
@@ -285,8 +340,9 @@ export function deployCardAction(
   const ownTowers = side === 'player' ? state.playerTowers : state.enemyTowers;
   const foeTowers = side === 'player' ? state.enemyTowers : state.playerTowers;
   const foeSide = side === 'player' ? 'enemy' : 'player';
-  const spawnY = side === 'player' ? 74 : 26;
-  const laneX = lane === 'left' ? 25 : 75;
+  const spawnY = side === 'player' ? 68 : 32;
+  const laneX = lane === 'left' ? 26 : 74;
+  const jitterX = ((state.nextUnitId % 3) - 1) * 2.8;
 
   // Apply bonus shield / Cauchy heal to own lane tower
   if (shd > 0) {
@@ -311,7 +367,8 @@ export function deployCardAction(
       const foe = state.units.find((u) => u.side === foeSide && u.lane === lane);
       if (foe) {
         foe.hp -= dmg;
-        events.push({ kind: 'unit_clash', lane, y: foe.y, amount: dmg });
+        foe.hitFlash = 1;
+        events.push({ kind: 'unit_clash', lane, x: foe.x, y: foe.y, amount: dmg });
       } else {
         const slot = getTargetTowerSlot(foeTowers, lane);
         const res = applyDamageToTower(foeTowers, slot, dmg);
@@ -324,21 +381,23 @@ export function deployCardAction(
       if (u.side === foeSide && u.lane === lane) {
         const isCounter = doesCounter(card.counterClass, u.counterClass);
         u.hp -= Math.round(dmg * (isCounter ? 1.35 : 0.85));
+        u.hitFlash = 1;
         if (isCounter) {
-          events.push({ kind: 'counter_hit', lane, y: u.y, label: '⚡ KONTER ×1.5!' });
+          events.push({ kind: 'counter_hit', lane, x: u.x, y: u.y, label: '⚡ KONTER ×1.5!' });
         }
       }
     }
     const slot = getTargetTowerSlot(foeTowers, lane);
+    const tPos = getTowerPosition(slot, foeSide);
     const res = applyDamageToTower(foeTowers, slot, dmg);
     state.projectiles.push({
       id: state.nextUnitId++,
       fromX: laneX,
-      fromY: side === 'player' ? 84 : 16,
-      toX: slot === 'king' ? 50 : laneX,
-      toY: side === 'player' ? (slot === 'king' ? 12 : 25) : slot === 'king' ? 88 : 75,
+      fromY: side === 'player' ? 80 : 20,
+      toX: tPos.x,
+      toY: tPos.y,
       progress: 0,
-      speed: 2.8,
+      speed: 2.7,
       color: isSuperCrit ? '#facc15' : '#38bdf8',
       size: 11,
     });
@@ -356,6 +415,7 @@ export function deployCardAction(
       if (u.side === foeSide && u.lane === lane) {
         const isCounter = doesCounter(card.counterClass, u.counterClass);
         u.hp -= Math.round(dmg * (isCounter ? 1.5 : 1.15));
+        u.hitFlash = 1;
       }
     }
     const slot = getTargetTowerSlot(foeTowers, lane);
@@ -370,19 +430,30 @@ export function deployCardAction(
     });
     if (res.destroyedNow) events.push({ kind: 'tower_destroyed', side: foeSide, lane, tower: slot });
   } else if (card.deployKind === 'twin_troop') {
+    const info = inferArchetype(card.artPath);
     (['left', 'right'] as LaneSide[]).forEach((l) => {
       state.units.push({
         id: state.nextUnitId++,
         side,
         isPartner,
         lane: l,
+        x: l === 'left' ? 26 : 74,
         y: spawnY,
+        vx: 0,
+        vy: side === 'player' ? -card.unitSpeed : card.unitSpeed,
+        facingX: 0,
+        facingY: side === 'player' ? -1 : 1,
         hp: Math.max(26, unitHp),
         maxHp: Math.max(26, unitHp),
         damage: Math.max(12, dmg),
         speed: card.unitSpeed,
-        attackCd: 0.2,
+        range: info.range,
+        isRanged: info.isRanged,
+        isFlying: info.isFlying,
+        archetype: info.archetype,
+        attackCd: 0.25,
         attackAnim: 0,
+        hitFlash: 0,
         walkPhase: Math.random() * 6,
         splash: false,
         revivesLeft: 0,
@@ -393,18 +464,29 @@ export function deployCardAction(
       });
     });
   } else {
+    const info = inferArchetype(card.artPath);
     state.units.push({
       id: state.nextUnitId++,
       side,
       isPartner,
       lane,
+      x: laneX + jitterX,
       y: spawnY,
+      vx: 0,
+      vy: side === 'player' ? -card.unitSpeed : card.unitSpeed,
+      facingX: 0,
+      facingY: side === 'player' ? -1 : 1,
       hp: Math.max(28, unitHp),
       maxHp: Math.max(28, unitHp),
       damage: Math.max(12, dmg),
       speed: card.unitSpeed,
-      attackCd: 0.2,
+      range: info.range,
+      isRanged: info.isRanged,
+      isFlying: info.isFlying,
+      archetype: info.archetype,
+      attackCd: 0.25,
       attackAnim: 0,
+      hitFlash: 0,
       walkPhase: Math.random() * 6,
       splash: card.deployKind === 'splash_troop',
       revivesLeft: card.deployKind === 'phoenix' ? 1 : 0,
@@ -449,7 +531,10 @@ export function deployUltimateStrike(
   const foeTowers = side === 'player' ? state.enemyTowers : state.playerTowers;
 
   for (const u of state.units) {
-    if (u.side === foeSide) u.hp -= dmg;
+    if (u.side === foeSide) {
+      u.hp -= dmg;
+      u.hitFlash = 1;
+    }
   }
   state.units = state.units.filter((u) => u.hp > 0);
 
@@ -481,7 +566,8 @@ export function deployUltimateStrike(
 }
 
 /**
- * Pure deterministic simulation tick (called smoothly at 60 FPS inside requestAnimationFrame!).
+ * Pure deterministic 2D simulation tick (60 FPS smooth steering, bridge funneling,
+ * crowd separation, king-tower curving, and ranged combat!).
  */
 export function stepLaneBattle(
   prev: LaneSimState,
@@ -495,8 +581,8 @@ export function stepLaneBattle(
 
   // Decay tower hit flashes
   (['left', 'right', 'king'] as TowerSlot[]).forEach((s) => {
-    state.enemyTowers[s].hitFlash = Math.max(0, state.enemyTowers[s].hitFlash - dtSec * 3.5);
-    state.playerTowers[s].hitFlash = Math.max(0, state.playerTowers[s].hitFlash - dtSec * 3.5);
+    state.enemyTowers[s].hitFlash = Math.max(0, state.enemyTowers[s].hitFlash - dtSec * 3.8);
+    state.playerTowers[s].hitFlash = Math.max(0, state.playerTowers[s].hitFlash - dtSec * 3.8);
   });
 
   // Advance flying projectiles
@@ -512,7 +598,7 @@ export function stepLaneBattle(
     events.push({ kind: 'double_elixir' });
   }
 
-  // 2. Boss AI Minion Spawner (Solo & 2v2 Koop only — disabled in real 1v1 PvP!)
+  // 2. Boss AI Minion Spawner (Solo & 2v2 Koop only)
   if (state.mode !== 'pvp_1v1') {
     const coopBoost = state.mode === 'coop_2v2' ? 1.45 : 1;
     const spawnRate = (state.doubleElixir ? 1.45 : 1) * coopBoost;
@@ -522,17 +608,28 @@ export function stepLaneBattle(
       const lane: LaneSide = wave % 2 === 0 ? 'left' : 'right';
       const tmpl = ENEMY_MINION_TEMPLATES[(wave + state.arenaIndex) % ENEMY_MINION_TEMPLATES.length];
       const scale = (1 + state.arenaIndex * 0.14) * (state.mode === 'coop_2v2' ? 1.18 : 1);
+      const laneX = lane === 'left' ? 26 : 74;
       state.units.push({
         id: state.nextUnitId++,
         side: 'enemy',
         lane,
-        y: 26,
+        x: laneX + ((wave % 3) - 1) * 2.5,
+        y: 31,
+        vx: 0,
+        vy: tmpl.speed,
+        facingX: 0,
+        facingY: 1,
         hp: Math.round(tmpl.hp * scale),
         maxHp: Math.round(tmpl.hp * scale),
         damage: Math.round(tmpl.dmg * scale),
         speed: tmpl.speed,
+        range: tmpl.range,
+        isRanged: tmpl.isRanged,
+        isFlying: tmpl.isFlying,
+        archetype: tmpl.archetype,
         attackCd: 0.3,
         attackAnim: 0,
+        hitFlash: 0,
         walkPhase: Math.random() * 6,
         splash: tmpl.splash,
         revivesLeft: 0,
@@ -545,94 +642,222 @@ export function stepLaneBattle(
     }
   }
 
-  // 3. Move & Fight Units with REAL Counter Triangle (×1.5 Counter Multiplier!)
+  // 3. Smooth 2D Steering, Crowd Separation, Aggro & Combat!
   for (const unit of state.units) {
     if (unit.hp <= 0) continue;
     unit.attackCd = Math.max(0, unit.attackCd - dtSec);
-    unit.attackAnim = Math.max(0, unit.attackAnim - dtSec * 3.8);
+    unit.attackAnim = Math.max(0, unit.attackAnim - dtSec * 3.1);
+    unit.hitFlash = Math.max(0, unit.hitFlash - dtSec * 5.0);
 
-    const foes = state.units.filter(
-      (other) => other.hp > 0 && other.side !== unit.side && other.lane === unit.lane,
-    );
+    // Find nearest living enemy within aggro range (real 2D Euclidean distance!)
     let nearestFoe: LaneUnit | null = null;
-    let bestDist = Infinity;
-    for (const foe of foes) {
-      const d = Math.abs(foe.y - unit.y);
-      if (d < bestDist) {
-        bestDist = d;
-        nearestFoe = foe;
+    let bestFoeDist = Infinity;
+    for (const other of state.units) {
+      if (other.hp <= 0 || other.side === unit.side) continue;
+      const dist = Math.hypot(other.x - unit.x, other.y - unit.y);
+      if (dist < bestFoeDist) {
+        bestFoeDist = dist;
+        nearestFoe = other;
       }
     }
 
-    if (nearestFoe && bestDist <= 8.5) {
+    // Target tower coordinates (curves smoothly into King Tower once Princess Tower falls!)
+    const targetTowers = unit.side === 'player' ? state.enemyTowers : state.playerTowers;
+    const foeSide: 'player' | 'enemy' = unit.side === 'player' ? 'enemy' : 'player';
+    const targetSlot = getTargetTowerSlot(targetTowers, unit.lane);
+    const towerPos = getTowerPosition(targetSlot, foeSide);
+    const towerDist = Math.hypot(towerPos.x - unit.x, towerPos.y - unit.y);
+    const towerReach = unit.range + (targetSlot === 'king' ? 5.5 : 3.5);
+
+    // Case A: Fight Enemy Unit in Attack Range
+    if (nearestFoe && bestFoeDist <= unit.range) {
+      const dx = nearestFoe.x - unit.x;
+      const dy = nearestFoe.y - unit.y;
+      const len = Math.max(0.01, Math.hypot(dx, dy));
+      unit.facingX = dx / len;
+      unit.facingY = dy / len;
+      unit.vx *= 0.6;
+      unit.vy *= 0.6;
+      if (unit.isFlying) unit.walkPhase += dtSec * 8;
+
       if (unit.attackCd <= 0) {
-        unit.attackCd = 0.95;
+        unit.attackCd = unit.isRanged ? 1.05 : 0.92;
         unit.attackAnim = 1;
+
+        if (unit.isRanged) {
+          state.projectiles.push({
+            id: state.nextUnitId++,
+            fromX: unit.x,
+            fromY: unit.y,
+            toX: nearestFoe.x,
+            toY: nearestFoe.y,
+            progress: 0,
+            speed: 3.5,
+            color:
+              unit.archetype === 'phoenix'
+                ? '#fb923c'
+                : unit.archetype === 'enemy_mage'
+                  ? '#c084fc'
+                  : unit.archetype === 'dragon'
+                    ? '#38bdf8'
+                    : '#fde047',
+            size: unit.splash ? 6.5 : 5,
+          });
+        }
 
         const hitTarget = (target: LaneUnit) => {
           const isCounter = doesCounter(unit.counterClass, target.counterClass);
           const dmgDealt = Math.round(unit.damage * (isCounter ? 1.5 : 1));
           target.hp -= dmgDealt;
+          target.hitFlash = 1;
           if (isCounter && unit.side === 'player') {
             events.push({
               kind: 'counter_hit',
               lane: unit.lane,
+              x: target.x,
               y: target.y,
               amount: dmgDealt,
-              label: `⚡ KONTER ×1.5!`,
+              label: '⚡ KONTER ×1.5!',
             });
           }
         };
 
         if (unit.splash) {
-          for (const foe of foes) {
-            if (Math.abs(foe.y - unit.y) <= 13) hitTarget(foe);
+          for (const other of state.units) {
+            if (other.hp > 0 && other.side !== unit.side) {
+              if (Math.hypot(other.x - nearestFoe.x, other.y - nearestFoe.y) <= 13) {
+                hitTarget(other);
+              }
+            }
           }
         } else {
           hitTarget(nearestFoe);
         }
-        events.push({ kind: 'unit_clash', lane: unit.lane, y: unit.y, amount: unit.damage });
+        events.push({ kind: 'unit_clash', lane: unit.lane, x: nearestFoe.x, y: nearestFoe.y, amount: unit.damage });
       }
       continue;
     }
 
-    const targetTowers = unit.side === 'player' ? state.enemyTowers : state.playerTowers;
-    const targetSlot = getTargetTowerSlot(targetTowers, unit.lane);
-    const stopY =
-      unit.side === 'player'
-        ? targetSlot === 'king'
-          ? 17
-          : 30
-        : targetSlot === 'king'
-          ? 83
-          : 70;
+    // Case B: Attack Target Tower in Range
+    if (towerDist <= towerReach) {
+      const dx = towerPos.x - unit.x;
+      const dy = towerPos.y - unit.y;
+      const len = Math.max(0.01, Math.hypot(dx, dy));
+      unit.facingX = dx / len;
+      unit.facingY = dy / len;
+      unit.vx *= 0.6;
+      unit.vy *= 0.6;
+      if (unit.isFlying) unit.walkPhase += dtSec * 8;
 
-    const reachedTower = unit.side === 'player' ? unit.y <= stopY : unit.y >= stopY;
-    if (reachedTower) {
       if (unit.attackCd <= 0) {
-        unit.attackCd = 1.1;
+        unit.attackCd = 1.08;
         unit.attackAnim = 1;
+        if (unit.isRanged) {
+          state.projectiles.push({
+            id: state.nextUnitId++,
+            fromX: unit.x,
+            fromY: unit.y,
+            toX: towerPos.x,
+            toY: towerPos.y,
+            progress: 0,
+            speed: 3.4,
+            color:
+              unit.archetype === 'phoenix'
+                ? '#fb923c'
+                : unit.archetype === 'enemy_mage'
+                  ? '#c084fc'
+                  : '#38bdf8',
+            size: 6.5,
+          });
+        }
         const res = applyDamageToTower(targetTowers, targetSlot, unit.damage);
-        const hitSide = unit.side === 'player' ? 'enemy' : 'player';
         events.push({
           kind: 'tower_hit',
-          side: hitSide,
+          side: foeSide,
           lane: unit.lane,
           tower: targetSlot,
+          x: towerPos.x,
+          y: towerPos.y,
           amount: res.dealt,
         });
         if (res.destroyedNow) {
-          events.push({ kind: 'tower_destroyed', side: hitSide, lane: unit.lane, tower: targetSlot });
+          events.push({
+            kind: 'tower_destroyed',
+            side: foeSide,
+            lane: unit.lane,
+            tower: targetSlot,
+            x: towerPos.x,
+            y: towerPos.y,
+          });
         }
       }
-    } else {
-      const dir = unit.side === 'player' ? -1 : 1;
-      unit.y += dir * unit.speed * dtSec;
-      unit.walkPhase += dtSec * (unit.speed * 0.65);
+      continue;
     }
+
+    // Case C: Smooth 2D Steering towards Aggro Foe, Wooden Bridge, or Target Tower!
+    let goalX = towerPos.x;
+    let goalY = towerPos.y;
+
+    const bridgeX = unit.lane === 'left' ? 26 : 74;
+    const needsBridge =
+      !unit.isFlying &&
+      ((unit.side === 'player' && unit.y > 51.5) || (unit.side === 'enemy' && unit.y < 49.5));
+
+    if (nearestFoe && bestFoeDist <= 22 && (!needsBridge || Math.abs(nearestFoe.y - unit.y) < 16)) {
+      goalX = nearestFoe.x;
+      goalY = nearestFoe.y;
+    } else if (needsBridge) {
+      goalX = bridgeX;
+      goalY = 50.5;
+    }
+
+    let dirX = goalX - unit.x;
+    let dirY = goalY - unit.y;
+    const dist = Math.max(0.01, Math.hypot(dirX, dirY));
+    dirX /= dist;
+    dirY /= dist;
+
+    // Soft 2D Crowd Separation so troops form clean side-by-side Clash Royale squads!
+    let sepX = 0;
+    let sepY = 0;
+    for (const other of state.units) {
+      if (other.id === unit.id || other.hp <= 0 || other.isFlying !== unit.isFlying) continue;
+      const sx = unit.x - other.x;
+      const sy = unit.y - other.y;
+      const sd = Math.hypot(sx, sy);
+      if (sd > 0.01 && sd < 7.2) {
+        const push = (7.2 - sd) / 7.2;
+        sepX += (sx / sd) * push * 1.45;
+        sepY += (sy / sd) * push * 0.45;
+      }
+    }
+
+    const desiredVx = (dirX + sepX * 0.55) * unit.speed;
+    const desiredVy = (dirY + sepY * 0.35) * unit.speed;
+    const blend = Math.min(1, dtSec * 8.5);
+    unit.vx += (desiredVx - unit.vx) * blend;
+    unit.vy += (desiredVy - unit.vy) * blend;
+
+    unit.x += unit.vx * dtSec;
+    unit.y += unit.vy * dtSec;
+
+    // Keep ground units cleanly on bridges when crossing the river (46 < y < 55)
+    if (!unit.isFlying && unit.y > 46 && unit.y < 55) {
+      unit.x = Math.max(bridgeX - 5.5, Math.min(bridgeX + 5.5, unit.x));
+    } else {
+      unit.x = Math.max(13, Math.min(87, unit.x));
+    }
+    unit.y = Math.max(14, Math.min(86, unit.y));
+
+    const vLen = Math.hypot(unit.vx, unit.vy);
+    if (vLen > 0.4) {
+      unit.facingX += (unit.vx / vLen - unit.facingX) * Math.min(1, dtSec * 10);
+      unit.facingY += (unit.vy / vLen - unit.facingY) * Math.min(1, dtSec * 10);
+    }
+    unit.walkPhase += dtSec * (Math.max(4, vLen) * 0.85);
   }
 
-  // 4. Defensive Tower Arrows (spawn visual flying projectiles!)
+  // 4. Defensive Tower Arrows targeting exact 2D unit (x, y)
   const fireTowerSet = (
     towers: Record<TowerSlot, TowerState>,
     defenderSide: 'player' | 'enemy',
@@ -644,27 +869,29 @@ export function stepLaneBattle(
       t.fireCd = Math.max(0, t.fireCd - dtSec);
       if (t.fireCd > 0) return;
 
-      const tY =
-        defenderSide === 'player' ? (slot === 'king' ? 89 : 76) : slot === 'king' ? 11 : 24;
-      const tX = slot === 'king' ? 50 : slot === 'left' ? 25 : 75;
-      const target = state.units.find(
-        (u) =>
-          u.hp > 0 &&
-          u.side !== defenderSide &&
-          (slot === 'king' || u.lane === slot) &&
-          Math.abs(u.y - tY) <= 25,
-      );
+      const tPos = getTowerPosition(slot, defenderSide);
+      let target: LaneUnit | null = null;
+      let bestD = Infinity;
+      for (const u of state.units) {
+        if (u.hp <= 0 || u.side === defenderSide) continue;
+        const d = Math.hypot(u.x - tPos.x, u.y - tPos.y);
+        if (d <= 28 && d < bestD) {
+          bestD = d;
+          target = u;
+        }
+      }
       if (target) {
         target.hp -= towerDmg;
-        t.fireCd = 1.2;
+        target.hitFlash = 1;
+        t.fireCd = 1.15;
         state.projectiles.push({
           id: state.nextUnitId++,
-          fromX: tX,
-          fromY: tY,
-          toX: target.lane === 'left' ? 25 : 75,
+          fromX: tPos.x,
+          fromY: tPos.y - 3,
+          toX: target.x,
           toY: target.y,
           progress: 0,
-          speed: 3.6,
+          speed: 3.8,
           color: defenderSide === 'player' ? '#60a5fa' : '#f87171',
           size: 5,
         });
@@ -679,7 +906,7 @@ export function stepLaneBattle(
     if (unit.hp <= 0 && unit.revivesLeft > 0) {
       unit.revivesLeft -= 1;
       unit.hp = Math.round(unit.maxHp * 0.65);
-      events.push({ kind: 'phoenix_revive', lane: unit.lane, y: unit.y });
+      events.push({ kind: 'phoenix_revive', lane: unit.lane, x: unit.x, y: unit.y });
     }
   }
   state.units = state.units.filter((u) => u.hp > 0);

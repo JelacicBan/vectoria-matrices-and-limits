@@ -12,7 +12,6 @@ import {
   Flame,
   Layers,
   Lock,
-  Music,
   Shuffle,
   Sparkles,
   Swords,
@@ -31,14 +30,12 @@ import {
   ARENAS,
   CLASH_CARDS,
   COUNTER_INFO,
-  PRESET_DECKS,
   TOPIC_LABELS_DE,
   buildBalancedRandomDeck,
   getAverageElixir,
   getCardEffectiveStats,
   getCardLevel,
   getCardUpgradeCost,
-  getDeckBalance,
   rollChestLoot,
   type ChestTier,
   type DailyQuest,
@@ -46,13 +43,12 @@ import {
   type PlayerProfile,
 } from '../game/clashDeck';
 import type { MultiplayerRoom } from '../game/multiplayerService';
-import type { DeckArchetype } from '../game/types';
 import type { TaskTopic } from '../math/taskGenerator';
 import { ChestModal, type ChestLootResult } from './ChestModal';
 import { FormulaSheetTab } from './FormulaSheetTab';
 import { MultiplayerModal } from './MultiplayerModal';
 
-type HubTab = 'deck' | 'battle' | 'quests' | 'formulas';
+type HubTab = 'deck' | 'battle' | 'learn';
 
 interface ClashHomeProps {
   user: User | null;
@@ -79,13 +75,13 @@ const CHEST_ART: Record<ChestTier, { img: string; label: string; glow: string; b
   silver: {
     img: './art/chest_silver.webp',
     label: 'Silber',
-    glow: 'from-[#38bdf8]/25 to-[#1e3a8a]/65',
+    glow: 'from-[#38bdf8]/25 to-[#1e3a8a]/70',
     border: 'border-[#93c5fd]',
   },
   gold: {
     img: './art/chest_gold.webp',
     label: 'Gold',
-    glow: 'from-[#facc15]/35 to-[#92400e]/70',
+    glow: 'from-[#facc15]/35 to-[#92400e]/75',
     border: 'border-[#fde047]',
   },
   magic: {
@@ -103,14 +99,13 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
   weakestTopic,
   missedTopicCount,
   audioOn,
-  musicOn,
   onSelectArena,
   onToggleAudio,
-  onToggleMusic,
   onStartBattle,
   onUpdateProfile,
 }) => {
   const [tab, setTab] = useState<HubTab>('battle');
+  const [learnSubTab, setLearnSubTab] = useState<'quests' | 'formulas'>('quests');
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [swapInCardId, setSwapInCardId] = useState<string | null>(null);
   const [activeChestLoot, setActiveChestLoot] = useState<ChestLootResult | null>(null);
@@ -120,7 +115,6 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
   const arena = ARENAS[selectedArena] ?? ARENAS[0];
   const arenaUnlocked = profile.trophies >= arena.minTrophies || selectedArena === 0;
   const avgElixir = getAverageElixir(profile.activeDeck);
-  const balance = getDeckBalance(profile.activeDeck);
   const unclaimedQuests = profile.quests.filter((q) => !q.claimed && q.progress >= q.target).length;
 
   const handleSmartShuffleDeck = () => {
@@ -128,18 +122,6 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
     triggerHaptic('crit');
     const mixed = buildBalancedRandomDeck(profile.unlockedCards);
     onUpdateProfile((prev) => ({ ...prev, activeDeck: mixed }));
-    setInspectedCardId(null);
-    setSwapInCardId(null);
-  };
-
-  const handleApplyPreset = (preset: DeckArchetype) => {
-    sfx.playCardSnap();
-    triggerHaptic('tap');
-    onUpdateProfile((prev) => ({
-      ...prev,
-      selectedHero: preset,
-      activeDeck: [...PRESET_DECKS[preset]],
-    }));
     setInspectedCardId(null);
     setSwapInCardId(null);
   };
@@ -220,11 +202,10 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
 
   return (
     <div className="cr-royal-bg mx-auto flex h-[100dvh] w-full max-w-[490px] flex-col overflow-hidden shadow-[0_0_80px_rgba(0,0,0,0.9)]">
-      {/* ── SLEEK ROYAL NAVY TOP RESOURCE BAR ──────────────────── */}
+      {/* ── ULTRA-CLEAN TOP BAR (ONLY LEVEL, TROPHIES, GOLD, SOUND) ── */}
       <header className="cr-bar-navy relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b-2 px-3">
-        <div className="flex items-center gap-2">
-          {/* 3D Blue Royal Level Shield */}
-          <div className="cr-stroke-sm flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#93c5fd] bg-gradient-to-b from-[#38bdf8] via-[#2563eb] to-[#1e3a8a] font-display text-base font-extrabold text-white shadow-md">
+        <div className="flex items-center gap-2.5">
+          <div className="cr-stroke-sm flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#93c5fd] bg-gradient-to-b from-[#38bdf8] via-[#2563eb] to-[#1e3a8a] font-display text-base font-extrabold text-white shadow">
             {profile.level}
           </div>
           <div className="leading-tight">
@@ -244,58 +225,43 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <span className="cr-stroke-sm flex items-center gap-1 rounded-full border-2 border-[#fde047]/80 bg-[#0b162d]/85 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-[#fef08a] shadow-inner">
+        <div className="flex items-center gap-2">
+          <span className="cr-stroke-sm flex items-center gap-1.5 rounded-full border-2 border-[#fde047]/80 bg-[#0b162d]/90 px-3 py-0.5 font-mono text-xs font-extrabold text-[#fef08a] shadow-inner">
             <Coins className="h-3.5 w-3.5 text-[#facc15]" /> {profile.gold}
           </span>
-          <span className="cr-stroke-sm flex items-center gap-1 rounded-full border-2 border-[#60a5fa]/75 bg-[#0b162d]/85 px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#bfdbfe] shadow-inner">
-            <Crown className="h-3.5 w-3.5 text-[#fde047]" /> {profile.crowns}
-          </span>
-          <button
-            type="button"
-            onClick={onToggleMusic}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-90 ${
-              musicOn
-                ? 'border-[#c084fc] bg-[#7c3aed] text-white shadow'
-                : 'border-[#334155] bg-[#0f172a] text-[#64748b]'
-            }`}
-            aria-label="Musik"
-          >
-            <Music className="h-3.5 w-3.5" />
-          </button>
           <button
             type="button"
             onClick={onToggleAudio}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#3b63ad] bg-[#0f1d3d] text-[#fde047] transition active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#3b63ad] bg-[#0f1d3d] text-[#fde047] transition active:scale-90"
             aria-label="Ton"
           >
-            {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-[#64748b]" />}
+            {audioOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[#64748b]" />}
           </button>
         </div>
       </header>
 
       {/* ── MAIN VIEWPORT ──────────────────────────────────────── */}
       <main className="relative min-h-0 flex-1 overflow-hidden">
-        {/* Subtle Sunburst Glow in Center */}
+        {/* Soft Sunburst Glow */}
         <div
-          className="cr-sunburst-gold pointer-events-none absolute left-1/2 top-[34%] h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-45"
+          className="cr-sunburst-gold pointer-events-none absolute left-1/2 top-[34%] h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40"
           style={{
-            maskImage: 'radial-gradient(circle, black 8%, transparent 65%)',
-            WebkitMaskImage: 'radial-gradient(circle, black 8%, transparent 65%)',
+            maskImage: 'radial-gradient(circle, black 6%, transparent 65%)',
+            WebkitMaskImage: 'radial-gradient(circle, black 6%, transparent 65%)',
           }}
         />
 
-        {/* ══ TAB 1: CLEAN SUPERCELL LOBBY ════════════════════════ */}
+        {/* ══ TAB 1: CLEAN, SPACIOUS CLASH ROYALE LOBBY ═══════════ */}
         {tab === 'battle' && (
           <motion.div
             key="tab_battle"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="relative z-10 flex h-full flex-col items-center justify-between px-4 pb-3 pt-3"
+            transition={{ duration: 0.18 }}
+            className="relative z-10 flex h-full flex-col items-center justify-between px-4 pb-3.5 pt-3.5"
           >
-            {/* Top Arena Switcher Pill */}
-            <div className="flex w-full flex-col items-center gap-1.5">
+            {/* Arena Title Selector */}
+            <div className="flex w-full flex-col items-center gap-2">
               <div className="cr-panel flex items-center gap-3 rounded-2xl px-3.5 py-1.5">
                 <button
                   type="button"
@@ -309,7 +275,7 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <div className="min-w-[175px] text-center">
+                <div className="min-w-[170px] text-center">
                   <div className="cr-stroke-sm font-display text-sm font-extrabold tracking-wide text-white">
                     {arena.name}
                   </div>
@@ -347,18 +313,17 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
               )}
             </div>
 
-            {/* Centerpiece: Framed 3D Sunlit Arena Pedestal Diorama! */}
+            {/* Centerpiece: Floating Sunlit Arena Island */}
             <motion.div
               key={`pedestal_${selectedArena}`}
-              initial={{ opacity: 0, scale: 0.92, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
+              initial={{ opacity: 0, scale: 0.93 }}
+              animate={{ opacity: 1, scale: 1 }}
               transition={{ type: 'spring', stiffness: 320, damping: 24 }}
               className="relative flex w-full max-w-[330px] flex-col items-center"
             >
-              {/* Floating Grass & Stone Island Stage */}
-              <div className="relative flex h-[176px] w-full items-end justify-center">
-                {/* Elliptical Sunlit Stone/Grass Pedestal Platform */}
-                <div className="pointer-events-none absolute bottom-1 h-[74px] w-[285px] overflow-hidden rounded-[50%] border-[3px] border-[#fde047]/80 shadow-[0_14px_0_#0b162c,0_20px_35px_rgba(0,0,0,0.65)]">
+              <div className="relative flex h-[182px] w-full items-end justify-center">
+                {/* Elliptical Sunlit Grass & Stone Island */}
+                <div className="pointer-events-none absolute bottom-1 h-[78px] w-[290px] overflow-hidden rounded-[50%] border-[3px] border-[#fde047]/80 shadow-[0_14px_0_#091329,0_22px_36px_rgba(0,0,0,0.7)]">
                   <img
                     src="./art/arena_topdown.jpg"
                     alt=""
@@ -367,12 +332,8 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0b162c]/45 via-transparent to-white/15" />
                 </div>
 
-                {/* Blue Tower + Floating Boss + Red Tower standing ON the island */}
                 <div className="relative z-10 mb-5 flex items-end justify-center gap-2">
-                  <motion.img
-                    initial={{ y: 12, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 0.05 }}
+                  <img
                     src="./art/tower_blue.webp"
                     alt="Dein Turm"
                     className="h-24 w-auto object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.6)]"
@@ -380,14 +341,11 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
                   <img
                     src={arena.bossArt}
                     alt={arena.bossName}
-                    className={`animate-boss-hover h-36 w-auto object-contain drop-shadow-[0_16px_20px_rgba(0,0,0,0.72)] ${
+                    className={`animate-boss-hover h-36 w-auto object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,0.75)] ${
                       !arenaUnlocked ? 'brightness-40 grayscale' : ''
                     }`}
                   />
-                  <motion.img
-                    initial={{ y: 12, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 0.1 }}
+                  <img
                     src="./art/tower_red.webp"
                     alt="Boss Turm"
                     className="h-24 w-auto object-contain drop-shadow-[0_10px_12px_rgba(0,0,0,0.6)]"
@@ -397,54 +355,15 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
 
               {!arenaUnlocked && (
                 <div className="mt-1 flex items-center gap-1 rounded-full border border-[#fde047] bg-[#091224]/90 px-3 py-0.5 font-display text-xs font-extrabold text-[#fde047] shadow">
-                  <Lock className="h-3.5 w-3.5" /> Ab {arena.minTrophies} 🏆 freigeschaltet
+                  <Lock className="h-3.5 w-3.5" /> Ab {arena.minTrophies} 🏆
                 </div>
               )}
             </motion.div>
 
-            {/* Bottom Action Dock: 4 Real 2.5D Chest Slots + Giant 3D Clash Buttons */}
-            <div className="w-full space-y-2.5">
-              {/* 4 Illustrated 2.5D Clash Royale Chest Pedestals */}
-              <div className="grid grid-cols-4 gap-2">
-                {[0, 1, 2, 3].map((slotIdx) => {
-                  const chest = profile.chests[slotIdx];
-                  if (!chest) {
-                    return (
-                      <div
-                        key={slotIdx}
-                        className="flex h-[74px] flex-col items-center justify-center rounded-2xl border-2 border-[#254482]/70 bg-[#0c1a38]/80 text-center shadow-inner"
-                      >
-                        <div className="h-7 w-7 rounded-full border border-[#3b63ad]/40 bg-[#132652]/60" />
-                        <span className="mt-1 font-display text-[9px] font-bold text-[#6482b8]">
-                          Truhen-Platz
-                        </span>
-                      </div>
-                    );
-                  }
-                  const meta = CHEST_ART[chest.tier];
-                  return (
-                    <motion.button
-                      key={chest.id}
-                      whileTap={{ scale: 0.92 }}
-                      type="button"
-                      onClick={() => handleOpenChest(chest)}
-                      className={`relative flex h-[74px] flex-col items-center justify-between overflow-hidden rounded-2xl border-2 bg-gradient-to-b ${meta.glow} ${meta.border} px-1 pb-1 pt-1 shadow-[0_5px_0_#091329,0_8px_16px_rgba(0,0,0,0.45)]`}
-                    >
-                      <img
-                        src={meta.img}
-                        alt={meta.label}
-                        className="animate-chest-ready h-11 w-11 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.55)]"
-                      />
-                      <span className="cr-stroke-sm w-full rounded-lg bg-[#16a34a] py-0.2 font-display text-[8.5px] font-extrabold uppercase tracking-wide text-white shadow">
-                        Öffnen!
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              {/* Giant Iconic 3D Supercell Buttons: KAMPF + ZUSAMMEN */}
-              <div className="grid grid-cols-[1.35fr_1fr] gap-2.5">
+            {/* Bottom Action Area: 2 Hero Buttons + Quiet 4 Chest Pedestals */}
+            <div className="w-full space-y-3">
+              {/* Primary CTA: Giant Golden KAMPF + Blue Freunde */}
+              <div className="grid grid-cols-[1.45fr_1fr] gap-2.5">
                 <motion.button
                   whileTap={{ scale: 0.96, y: 2 }}
                   type="button"
@@ -473,89 +392,103 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
                   className="cr-btn-blue flex flex-col items-center justify-center rounded-2xl py-2 font-display text-white"
                 >
                   <span className="cr-stroke-sm flex items-center gap-1.5 text-sm font-extrabold uppercase tracking-wide">
-                    <Users className="h-4 w-4 text-[#fef08a]" /> Zusammen
+                    <Users className="h-4 w-4 text-[#fef08a]" /> Freunde
                   </span>
                   <span className="font-mono text-[9px] font-bold text-[#dbeafe]">
-                    1v1 · 2v2 · Rang
+                    1v1 · 2v2
                   </span>
                 </motion.button>
+              </div>
+
+              {/* 4 Clean 2.5D Chest Pedestals (Zero repetitive empty text!) */}
+              <div className="grid grid-cols-4 gap-2">
+                {[0, 1, 2, 3].map((slotIdx) => {
+                  const chest = profile.chests[slotIdx];
+                  if (!chest) {
+                    return (
+                      <div
+                        key={slotIdx}
+                        className="flex h-[72px] items-center justify-center rounded-2xl border-2 border-[#1e3a6e]/70 bg-[#0a1733]/75 shadow-inner"
+                      >
+                        <img
+                          src="./art/chest_silver.webp"
+                          alt=""
+                          className="h-9 w-9 object-contain opacity-[0.14] grayscale"
+                        />
+                      </div>
+                    );
+                  }
+                  const meta = CHEST_ART[chest.tier];
+                  return (
+                    <motion.button
+                      key={chest.id}
+                      whileTap={{ scale: 0.92 }}
+                      type="button"
+                      onClick={() => handleOpenChest(chest)}
+                      className={`relative flex h-[72px] flex-col items-center justify-between overflow-hidden rounded-2xl border-2 bg-gradient-to-b ${meta.glow} ${meta.border} px-1 pb-1 pt-1 shadow-[0_5px_0_#091329,0_8px_16px_rgba(0,0,0,0.45)]`}
+                    >
+                      <img
+                        src={meta.img}
+                        alt={meta.label}
+                        className="animate-chest-ready h-11 w-11 object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.55)]"
+                      />
+                      <span className="cr-stroke-sm w-full rounded-lg bg-[#16a34a] py-0.2 font-display text-[8.5px] font-extrabold uppercase tracking-wide text-white shadow">
+                        Öffnen!
+                      </span>
+                    </motion.button>
+                  );
+                })}
               </div>
 
               {!isInsideApk && (
                 <a
                   href={APK_RELEASE_URL}
                   download="Vectoria-Royale.apk"
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#4ade80]/55 bg-[#14532d]/80 py-1 font-display text-[11px] font-bold text-[#bbf7d0] shadow transition hover:brightness-110"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#4ade80]/50 bg-[#14532d]/75 py-1 font-display text-[11px] font-bold text-[#bbf7d0] transition hover:brightness-110"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Android App v4.0 (.APK) herunterladen</span>
+                  <span>Android App v5.0 (.APK)</span>
                 </a>
               )}
             </div>
           </motion.div>
         )}
 
-        {/* ══ TAB 2: CLEAN ROYAL-NAVY DECK BUILDER + MIXER ════════ */}
+        {/* ══ TAB 2: SIMPLE, CLEAN DECK BUILDER ═══════════════════ */}
         {tab === 'deck' && (
           <motion.div
             key="tab_deck"
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="relative z-10 flex h-full flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
+            transition={{ duration: 0.18 }}
+            className="relative z-10 flex h-full flex-col gap-2.5 overflow-y-auto px-3 py-3"
           >
-            {/* Clean Deck Header + Smart Mixer */}
-            <div className="cr-panel rounded-2xl p-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="cr-stroke-sm font-display text-sm font-extrabold text-white">
-                    Kampf-Deck <span className="text-[#e879f9]">· Ø {avgElixir}💧</span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] font-bold text-[#bfdbfe]">
-                    <span>🛡️{balance.tank}</span>
-                    <span>🗡️{balance.breaker}</span>
-                    <span>🔥{balance.splash}</span>
-                    <span>🔮{balance.utility}</span>
-                  </div>
+            {/* Clean 1-Row Deck Header */}
+            <div className="cr-panel flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5">
+              <div>
+                <div className="cr-stroke-sm font-display text-sm font-extrabold text-white">
+                  Dein Kampf-Deck
                 </div>
-
-                <motion.button
-                  whileTap={{ scale: 0.94 }}
-                  type="button"
-                  id="btn-shuffle-deck"
-                  onClick={handleSmartShuffleDeck}
-                  className="cr-btn-gold cr-stroke-sm flex items-center gap-1 rounded-xl px-3 py-1.5 font-display text-xs font-extrabold text-white"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  <span>Mischen!</span>
-                </motion.button>
+                <div className="font-mono text-[10.5px] font-bold text-[#e879f9]">
+                  Ø {avgElixir} Elixier · Tippe auf eine Karte zum Aufleveln
+                </div>
               </div>
 
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                {(['spectral_vanguard', 'series_architect', 'mixed_exam'] as DeckArchetype[]).map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleApplyPreset(id)}
-                    className={`rounded-xl border px-2 py-1 font-display text-[10.5px] font-extrabold transition ${
-                      profile.selectedHero === id
-                        ? 'border-[#fde047] bg-[#2563eb] text-white shadow'
-                        : 'border-[#335394] bg-[#0d1c3d] text-[#93c5fd]'
-                    }`}
-                  >
-                    {id === 'spectral_vanguard'
-                      ? '⚔️ LinAlg'
-                      : id === 'series_architect'
-                        ? '🔥 Analysis'
-                        : '✨ Mix'}
-                  </button>
-                ))}
-              </div>
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                type="button"
+                id="btn-shuffle-deck"
+                onClick={handleSmartShuffleDeck}
+                className="cr-btn-gold cr-stroke-sm flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-display text-xs font-extrabold text-white"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>Mischen</span>
+              </motion.button>
             </div>
 
             {swapInCardId && (
               <div className="flex items-center justify-between rounded-xl border-2 border-[#4ade80] bg-[#15803d] px-3 py-1.5 font-display text-xs font-extrabold text-white shadow-lg">
-                <span>Tippe eine Deck-Karte an → tauscht „{CLASH_CARDS[swapInCardId]?.shortName}“ ein!</span>
+                <span>Wähle einen Platz für „{CLASH_CARDS[swapInCardId]?.shortName}“</span>
                 <button type="button" onClick={() => setSwapInCardId(null)} className="ml-2">
                   <X className="h-4 w-4" />
                 </button>
@@ -611,15 +544,11 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
               })}
             </div>
 
-            {/* Compact Counter Triangle Strip */}
-            <div className="rounded-xl border border-[#60a5fa]/35 bg-[#0c1a38]/85 px-2.5 py-1 text-center font-mono text-[9.5px] font-bold text-[#fde047]">
-              Konter ×1.5: 🗡️ Brecher &gt; 🛡️ Tank &gt; 🔥 Fläche &gt; 🗡️ Brecher
-            </div>
-
             {/* Collection Drawer */}
             <div className="cr-panel rounded-2xl p-2.5">
-              <div className="mb-2 font-display text-xs font-extrabold text-[#bfdbfe]">
-                Sammlung ({profile.unlockedCards.length}/{ALL_CLASH_CARD_IDS.length})
+              <div className="mb-2 flex items-center justify-between font-display text-xs font-extrabold text-[#bfdbfe]">
+                <span>Sammlung ({profile.unlockedCards.length}/{ALL_CLASH_CARD_IDS.length})</span>
+                <span className="font-mono text-[9px] text-[#fde047]">🗡️&gt;🛡️&gt;🔥&gt;🗡️</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
                 {collectionCards.map((cardId) => {
@@ -669,150 +598,180 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
           </motion.div>
         )}
 
-        {/* ══ TAB 3: QUESTS & MATHE-MEISTERSCHAFT ═════════════════ */}
-        {tab === 'quests' && (
+        {/* ══ TAB 3: LERNEN (QUESTS + FORMELSAMMLUNG CLEANLY COMBINED) ══ */}
+        {tab === 'learn' && (
           <motion.div
-            key="tab_quests"
-            initial={{ opacity: 0, y: 8 }}
+            key="tab_learn"
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="relative z-10 flex h-full flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
+            transition={{ duration: 0.18 }}
+            className="relative z-10 flex h-full flex-col overflow-hidden"
           >
-            <div className="cr-panel rounded-2xl p-3">
-              <h3 className="cr-stroke-sm flex items-center gap-1.5 font-display text-sm font-extrabold text-[#fde047]">
-                <Sparkles className="h-4 w-4" /> Tägliche Quests
-              </h3>
-              <div className="mt-2 space-y-2">
-                {profile.quests.map((q) => {
-                  const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
-                  const ready = !q.claimed && q.progress >= q.target;
-                  return (
-                    <div key={q.id} className="rounded-xl border border-[#3b63ad]/60 bg-[#0d1c3d]/90 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-display text-xs font-extrabold text-white">{q.title}</div>
-                          <div className="font-mono text-[10px] font-bold text-[#93c5fd]">
-                            {Math.min(q.progress, q.target)}/{q.target} · +{q.rewardGold}g
-                            {q.rewardChest ? ` + ${q.rewardChest === 'magic' ? 'Magietruhe' : 'Goldtruhe'}` : ''}
+            {/* Clean 2-Pill Sub-Switcher */}
+            <div className="grid shrink-0 grid-cols-2 gap-1.5 px-3 pt-2.5">
+              <button
+                type="button"
+                onClick={() => setLearnSubTab('quests')}
+                className={`rounded-xl border-2 py-1.5 font-display text-xs font-extrabold transition ${
+                  learnSubTab === 'quests'
+                    ? 'cr-stroke-sm border-[#fde047] bg-[#2563eb] text-white shadow'
+                    : 'border-[#254482] bg-[#0c1a38] text-[#93c5fd]'
+                }`}
+              >
+                🏆 Quests & Fortschritt
+              </button>
+              <button
+                type="button"
+                onClick={() => setLearnSubTab('formulas')}
+                className={`rounded-xl border-2 py-1.5 font-display text-xs font-extrabold transition ${
+                  learnSubTab === 'formulas'
+                    ? 'cr-stroke-sm border-[#fde047] bg-[#7c3aed] text-white shadow'
+                    : 'border-[#254482] bg-[#0c1a38] text-[#93c5fd]'
+                }`}
+              >
+                📘 Formelsammlung
+              </button>
+            </div>
+
+            {learnSubTab === 'formulas' ? (
+              <div className="min-h-0 flex-1">
+                <FormulaSheetTab />
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5">
+                <div className="cr-panel rounded-2xl p-3">
+                  <h3 className="cr-stroke-sm flex items-center gap-1.5 font-display text-sm font-extrabold text-[#fde047]">
+                    <Sparkles className="h-4 w-4" /> Tägliche Quests
+                  </h3>
+                  <div className="mt-2 space-y-2">
+                    {profile.quests.map((q) => {
+                      const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+                      const ready = !q.claimed && q.progress >= q.target;
+                      return (
+                        <div key={q.id} className="rounded-xl border border-[#3b63ad]/60 bg-[#0d1c3d]/90 p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-display text-xs font-extrabold text-white">{q.title}</div>
+                              <div className="font-mono text-[10px] font-bold text-[#93c5fd]">
+                                {Math.min(q.progress, q.target)}/{q.target} · +{q.rewardGold}g
+                                {q.rewardChest ? ` + ${q.rewardChest === 'magic' ? 'Magietruhe' : 'Goldtruhe'}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!ready}
+                              onClick={() => handleClaimQuest(q)}
+                              className={`shrink-0 rounded-xl px-2.5 py-1 font-display text-[10.5px] font-extrabold ${
+                                q.claimed
+                                  ? 'border border-[#4ade80]/50 bg-[#14532d]/60 text-[#86efac]'
+                                  : ready
+                                    ? 'cr-btn-green animate-pulse text-white'
+                                    : 'border border-[#334155] bg-[#1e293b] text-[#94a3b8]'
+                              }`}
+                            >
+                              {q.claimed ? '✓ Fertig' : ready ? 'Abholen!' : `${pct}%`}
+                            </button>
+                          </div>
+                          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#091224]">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#facc15] transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          disabled={!ready}
-                          onClick={() => handleClaimQuest(q)}
-                          className={`shrink-0 rounded-xl px-2.5 py-1 font-display text-[10.5px] font-extrabold ${
-                            q.claimed
-                              ? 'border border-[#4ade80]/50 bg-[#14532d]/60 text-[#86efac]'
-                              : ready
-                                ? 'cr-btn-green animate-pulse text-white'
-                                : 'border border-[#334155] bg-[#1e293b] text-[#94a3b8]'
-                          }`}
-                        >
-                          {q.claimed ? '✓ Fertig' : ready ? 'Abholen!' : `${pct}%`}
-                        </button>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#091224]">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#facc15] transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="cr-panel rounded-2xl p-2.5 text-center">
-                <Trophy className="mx-auto h-4 w-4 text-[#facc15]" />
-                <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.trophies}</div>
-                <div className="text-[9.5px] font-bold text-[#93c5fd]">Trophäen</div>
-              </div>
-              <div className="cr-panel rounded-2xl p-2.5 text-center">
-                <Crown className="mx-auto h-4 w-4 text-[#60a5fa]" />
-                <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.wins}</div>
-                <div className="text-[9.5px] font-bold text-[#93c5fd]">Siege</div>
-              </div>
-              <div className="cr-panel rounded-2xl p-2.5 text-center">
-                <Flame className="mx-auto h-4 w-4 text-[#fb923c]" />
-                <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.bestStreak}×</div>
-                <div className="text-[9.5px] font-bold text-[#93c5fd]">Beste Serie</div>
-              </div>
-            </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="cr-panel rounded-2xl p-2.5 text-center">
+                    <Trophy className="mx-auto h-4 w-4 text-[#facc15]" />
+                    <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.trophies}</div>
+                    <div className="text-[9.5px] font-bold text-[#93c5fd]">Trophäen</div>
+                  </div>
+                  <div className="cr-panel rounded-2xl p-2.5 text-center">
+                    <Crown className="mx-auto h-4 w-4 text-[#60a5fa]" />
+                    <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.wins}</div>
+                    <div className="text-[9.5px] font-bold text-[#93c5fd]">Siege</div>
+                  </div>
+                  <div className="cr-panel rounded-2xl p-2.5 text-center">
+                    <Flame className="mx-auto h-4 w-4 text-[#fb923c]" />
+                    <div className="cr-stroke-sm font-display text-lg font-extrabold text-white">{profile.bestStreak}×</div>
+                    <div className="text-[9.5px] font-bold text-[#93c5fd]">Beste Serie</div>
+                  </div>
+                </div>
 
-            <div className="cr-panel rounded-2xl p-3">
-              <h3 className="cr-stroke-sm font-display text-sm font-extrabold text-white">
-                Mathe-Meisterschaft <span className="text-[#fde047]">(Elo {profile.elo})</span>
-              </h3>
-              <div className="mt-2 space-y-2">
-                {(Object.keys(TOPIC_LABELS_DE) as TaskTopic[]).map((topic) => {
-                  const st = profile.topicStats[topic] ?? { solved: 0, total: 0 };
-                  const pct = st.total > 0 ? Math.round((st.solved / st.total) * 100) : 0;
-                  return (
-                    <div key={topic}>
-                      <div className="flex justify-between text-[11px] font-bold text-[#e2e8f0]">
-                        <span>{TOPIC_LABELS_DE[topic]}</span>
-                        <span className="font-mono text-[10px] text-[#93c5fd]">
-                          {st.total > 0 ? `${st.solved}/${st.total} (${pct}%)` : 'Noch offen'}
-                        </span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#091224]">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#22c55e] to-[#4ade80]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                <div className="cr-panel rounded-2xl p-3">
+                  <h3 className="cr-stroke-sm font-display text-sm font-extrabold text-white">
+                    Klausur-Fortschritt
+                  </h3>
+                  <div className="mt-2 space-y-2">
+                    {(Object.keys(TOPIC_LABELS_DE) as TaskTopic[]).map((topic) => {
+                      const st = profile.topicStats[topic] ?? { solved: 0, total: 0 };
+                      const pct = st.total > 0 ? Math.round((st.solved / st.total) * 100) : 0;
+                      return (
+                        <div key={topic}>
+                          <div className="flex justify-between text-[11px] font-bold text-[#e2e8f0]">
+                            <span>{TOPIC_LABELS_DE[topic]}</span>
+                            <span className="font-mono text-[10px] text-[#93c5fd]">
+                              {st.total > 0 ? `${st.solved}/${st.total} (${pct}%)` : 'Noch offen'}
+                            </span>
+                          </div>
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#091224]">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#22c55e] to-[#4ade80]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </motion.div>
         )}
-
-        {/* ══ TAB 4: OFFLINE-FORMELSAMMLUNG ═══════════════════════ */}
-        {tab === 'formulas' && <FormulaSheetTab />}
       </main>
 
-      {/* ── SLEEK 4-TAB SUPERCELL ROYAL NAVY BOTTOM NAV ────────── */}
-      <nav className="cr-bar-navy relative z-20 grid h-16 shrink-0 grid-cols-4 gap-1.5 border-t-2 px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
+      {/* ── ULTRA-CLEAN 3-TAB BOTTOM NAV (DECK | KAMPF | LERNEN) ── */}
+      <nav className="cr-bar-navy relative z-20 grid h-16 shrink-0 grid-cols-3 gap-2 border-t-2 px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
         {([
           { id: 'deck', label: 'Deck', Icon: Layers, activeCls: 'from-[#3b82f6] to-[#1d4ed8] border-[#93c5fd]' },
           { id: 'battle', label: 'Kampf', Icon: Swords, activeCls: 'from-[#facc15] to-[#ea580c] border-[#fef08a]' },
-          { id: 'quests', label: 'Quests', Icon: Trophy, activeCls: 'from-[#22c55e] to-[#15803d] border-[#86efac]' },
-          { id: 'formulas', label: 'Formeln', Icon: BookOpen, activeCls: 'from-[#a855f7] to-[#7e22ce] border-[#e9d5ff]' },
+          { id: 'learn', label: 'Lernen', Icon: BookOpen, activeCls: 'from-[#22c55e] to-[#15803d] border-[#86efac]' },
         ] as const).map(({ id, label, Icon, activeCls }) => {
           const active = tab === id;
           return (
             <motion.button
               key={id}
-              whileTap={{ scale: 0.92 }}
+              whileTap={{ scale: 0.93 }}
               type="button"
               id={`tab-${id}`}
               onClick={() => {
                 sfx.playCardHover();
                 setTab(id);
               }}
-              className={`relative flex flex-col items-center justify-center rounded-xl border-2 font-display text-[11px] font-extrabold transition ${
+              className={`relative flex flex-col items-center justify-center rounded-2xl border-2 font-display text-xs font-extrabold transition ${
                 active
                   ? `cr-stroke-sm -translate-y-0.5 bg-gradient-to-b text-white shadow-lg ${activeCls}`
                   : 'border-[#254482]/60 bg-[#0c1a38]/85 text-[#93c5fd]'
               }`}
             >
-              {id === 'quests' && unclaimedQuests > 0 && (
-                <span className="absolute right-1.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-[#ef4444] font-mono text-[9px] font-extrabold text-white shadow">
+              {id === 'learn' && unclaimedQuests > 0 && (
+                <span className="absolute right-2.5 top-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-[#ef4444] font-mono text-[9px] font-extrabold text-white shadow">
                   {unclaimedQuests}
                 </span>
               )}
-              <Icon className="h-4 w-4" />
+              <Icon className="h-4.5 w-4.5" />
               <span>{label}</span>
             </motion.button>
           );
         })}
       </nav>
 
-      {/* ── CLEAN ROYAL-NAVY CARD DETAIL MODAL ─────────────────── */}
+      {/* ── CLEAN CARD DETAIL MODAL ────────────────────────────── */}
       <AnimatePresence>
         {inspectedCardId && CLASH_CARDS[inspectedCardId] && (
           <motion.div
@@ -904,7 +863,7 @@ export const ClashHome: React.FC<ClashHomeProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Interactive AAA Chest Opening Modal */}
+      {/* Physical Hinged 2.5D Chest Opening Modal */}
       <ChestModal loot={activeChestLoot} onClose={() => setActiveChestLoot(null)} />
 
       {/* Live 1v1, 2v2 Koop & Global Leaderboard Modal */}
