@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, Check, Flame, ScrollText, Target } from 'lucide-react';
 import { triggerHaptic } from '../audio/haptics';
 import { sfx } from '../audio/sfx';
-import { generateBossMathTask, type BossMathTask } from '../math/bossMath';
+import { generateAntiRepeatExamTask, type ExamTask } from '../math/examGenerator';
 import type { MathTaskOption } from '../math/taskGenerator';
 import { KaTeXMath } from './KaTeXMath';
 
@@ -75,7 +75,7 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
 }) => {
   const [filter, setFilter] = useState<'all' | 'linalg' | 'analysis'>('all');
   const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [drillTask, setDrillTask] = useState<BossMathTask | null>(null);
+  const [drillTask, setDrillTask] = useState<ExamTask | null>(null);
   const [feedback, setFeedback] = useState<{ chosenId: string; correct: boolean } | null>(null);
 
   const weaknessEntries = Object.entries(weaknessLog)
@@ -85,8 +85,7 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
   const startDrill = (tag?: string) => {
     sfx.playCardSnap();
     triggerHaptic('tap');
-    const tier = tag ? 2 : 3;
-    const task = generateBossMathTask(tier, 'mixed', tag);
+    const task = generateAntiRepeatExamTask('mixed', tag);
     setActiveTag(tag ?? task.diagnosticTag);
     setDrillTask(task);
     setFeedback(null);
@@ -152,16 +151,6 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
               <div className="no-scrollbar overflow-x-auto border border-[#8A6D3B]/60 bg-[#F6F0E4] px-2.5 py-2 text-center text-sm text-[#1C1611]">
                 <KaTeXMath latex={drillTask.formulaLatex} />
               </div>
-
-              {drillTask.proofLines && drillTask.proofLines.length > 0 && (
-                <div className="space-y-1 border border-[#8A6D3B]/60 bg-[#F3EBD9] p-2">
-                  {drillTask.proofLines.map((line, idx) => (
-                    <div key={idx} className="no-scrollbar overflow-x-auto text-[11.5px] text-[#1C1611]">
-                      <KaTeXMath latex={line} />
-                    </div>
-                  ))}
-                </div>
-              )}
 
               <div className="grid grid-cols-2 gap-1.5">
                 {drillTask.options.map((opt) => {

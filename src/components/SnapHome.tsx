@@ -267,7 +267,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                     className="flex w-full items-center justify-center gap-1.5 border border-[#4A3F32] bg-[#141210] py-1.5 font-mono text-[10.5px] font-bold text-[#A89A86] transition hover:border-[#C89B3C] hover:text-[#E0B95F]"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Android App v8.0 (.APK) herunterladen</span>
+                    <span>Android App v9.0 (.APK) herunterladen</span>
                   </a>
                 )}
               </div>
