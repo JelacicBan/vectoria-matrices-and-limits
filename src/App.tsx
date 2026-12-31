@@ -194,6 +194,11 @@ export function App() {
           ensureLeaderboardProfile().catch(() => {});
         }
 
+        const mergedWeaknesses = { ...(prev.weaknessLog ?? {}) };
+        for (const tag of result.missedDiagnosticTags ?? []) {
+          mergedWeaknesses[tag] = (mergedWeaknesses[tag] ?? 0) + 1;
+        }
+
         return {
           ...prev,
           gold: prev.gold + result.goldEarned,
@@ -205,6 +210,7 @@ export function App() {
           vaults: nextVaults,
           quests: nextQuests,
           topicStats: mergedTopics,
+          weaknessLog: mergedWeaknesses,
         };
       });
     },

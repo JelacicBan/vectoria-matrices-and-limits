@@ -244,7 +244,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                 </div>
               </div>
               <p className="mt-3 text-center font-display text-xs font-bold text-[#64748B]">
-                5 Runden · 3 Orte · LinAlg 1 & Analysis 1
+                3 Lanes · 20 HP · LinAlg 1 & Analysis 1
               </p>
             </div>
 
@@ -323,7 +323,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white py-1.5 font-display text-xs font-bold text-[#475569] transition hover:border-[#1CB0F6] hover:text-[#0284C7]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Android App v6.0 (.APK) herunterladen</span>
+                  <span>Android App v7.0 (.APK) herunterladen</span>
                 </a>
               )}
             </div>
@@ -455,7 +455,24 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
 
             {learnTab === 'formulas' ? (
               <div className="min-h-0 flex-1">
-                <FormulaSheetTab />
+                <FormulaSheetTab
+                  weaknessLog={profile.weaknessLog}
+                  onCrackWeakness={(tag, goldReward) => {
+                    onUpdateProfile((prev) => {
+                      const nextWeak = { ...(prev.weaknessLog ?? {}) };
+                      if (nextWeak[tag] && nextWeak[tag] > 1) {
+                        nextWeak[tag] -= 1;
+                      } else {
+                        delete nextWeak[tag];
+                      }
+                      return {
+                        ...prev,
+                        gold: prev.gold + goldReward,
+                        weaknessLog: nextWeak,
+                      };
+                    });
+                  }}
+                />
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3.5">

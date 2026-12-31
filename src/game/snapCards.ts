@@ -4,18 +4,21 @@ import type { TaskTopic } from '../math/taskGenerator';
 export type SnapDiscipline = 'linalg' | 'analysis';
 export type SnapRarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type VaultTier = 'silver' | 'gold' | 'magic';
+export type CardType = 'unit' | 'spell';
 
-export type SnapAbilityKind =
-  | 'ally_boost'
-  | 'linalg_synergy'
-  | 'analysis_synergy'
-  | 'enemy_drain'
-  | 'math_double'
-  | 'solo_titan'
-  | 'other_lanes'
-  | 'streak_scale'
-  | 'counter_heavy'
-  | 'shield_guard';
+export type CardKeyword =
+  | 'Schild'
+  | 'Durchbruch'
+  | 'Erstschlag'
+  | 'Spott'
+  | 'Flanken-Buff';
+
+export type SpellKind =
+  | 'damage_lane'
+  | 'aoe_enemy'
+  | 'buff_ally'
+  | 'shield_ally'
+  | 'debuff_enemy';
 
 export interface SnapCardDef {
   id: string;
@@ -23,29 +26,16 @@ export interface SnapCardDef {
   shortName: string;
   discipline: SnapDiscipline;
   rarity: SnapRarity;
-  cost: number; // 1..5 Energy
-  basePower: number;
+  type: CardType;
+  cost: number; // 1..6 Energy
+  atk: number; // unit ATK or spell magnitude
+  hp: number; // unit HP (0 for spells)
+  keywords: CardKeyword[];
+  spellKind?: SpellKind;
   artKind: CardArtKind;
   taskTopic: TaskTopic;
   abilityTitle: string;
   abilityText: string;
-  abilityKind: SnapAbilityKind;
-}
-
-export interface SnapLocationDef {
-  id: string;
-  name: string;
-  shortRule: string;
-  accent: 'blue' | 'amber' | 'violet' | 'emerald';
-  effect:
-    | 'boost_linalg'
-    | 'boost_analysis'
-    | 'double_total'
-    | 'swarm_bonus'
-    | 'solo_bonus'
-    | 'heavy_bonus'
-    | 'all_plus_two'
-    | 'math_bonus';
 }
 
 export interface SnapVault {
@@ -75,26 +65,30 @@ export interface SnapProfile {
   activeDeck: string[]; // 8 card IDs
   unlockedCards: string[];
   cardLevels: Record<string, number>;
-  vaults: SnapVault[]; // up to 3 clean vault slots
+  vaults: SnapVault[];
   quests: SnapQuest[];
   topicStats: Partial<Record<TaskTopic, { solved: number; total: number }>>;
+  /** Tracks missed Klausur diagnosticTags for targeted Schwachstellen-Drill */
+  weaknessLog: Record<string, number>;
 }
 
 export const SNAP_CARDS: Record<string, SnapCardDef> = {
-  // ── LINEARE ALGEBRA 1 (COBALT BLUE) ──────────────────────────
+  // ── LINEARE ALGEBRA 1 (COBALT BLUE — STRUKTUR, SCHUTZ & SKALIERUNG) ──
   matrix_blade: {
     id: 'matrix_blade',
     name: 'Matrix-Klinge',
     shortName: 'Matrix',
     discipline: 'linalg',
     rarity: 'common',
+    type: 'unit',
     cost: 1,
-    basePower: 3,
+    atk: 2,
+    hp: 2,
+    keywords: ['Erstschlag'],
     artKind: 'matrix_blade',
     taskTopic: 'matrizen',
-    abilityTitle: 'LinAlg-Paar',
-    abilityText: '+3 Power, wenn hier noch eine LinAlg-Karte liegt.',
-    abilityKind: 'linalg_synergy',
+    abilityTitle: 'Erstschlag',
+    abilityText: 'Schlägt im Lane-Kampf zuerst zu, bevor der Gegner kontert.',
   },
   kernel_shield: {
     id: 'kernel_shield',
@@ -102,41 +96,15 @@ export const SNAP_CARDS: Record<string, SnapCardDef> = {
     shortName: 'Kern',
     discipline: 'linalg',
     rarity: 'common',
+    type: 'unit',
     cost: 2,
-    basePower: 4,
+    atk: 1,
+    hp: 5,
+    keywords: ['Schild', 'Spott'],
     artKind: 'kernel_shield',
     taskTopic: 'vektorraeume',
-    abilityTitle: 'Invarianz',
-    abilityText: 'Schützt diesen Ort vor gegnerischen Power-Abzügen.',
-    abilityKind: 'shield_guard',
-  },
-  det_hammer: {
-    id: 'det_hammer',
-    name: 'Det-Brecher',
-    shortName: 'det(A)',
-    discipline: 'linalg',
-    rarity: 'rare',
-    cost: 3,
-    basePower: 5,
-    artKind: 'det_hammer',
-    taskTopic: 'determinanten',
-    abilityTitle: 'Konter-Schlag',
-    abilityText: '+5 Power, wenn der Gegner hier eine Karte mit 6+ Power hat.',
-    abilityKind: 'counter_heavy',
-  },
-  gram_orb: {
-    id: 'gram_orb',
-    name: 'Gram-Schmidt',
-    shortName: 'Orthogonal',
-    discipline: 'linalg',
-    rarity: 'rare',
-    cost: 2,
-    basePower: 3,
-    artKind: 'gram_orb',
-    taskTopic: 'vektorraeume',
-    abilityTitle: 'Flanken-Impuls',
-    abilityText: 'Gibt deinen anderen beiden Orten je +2 Power.',
-    abilityKind: 'other_lanes',
+    abilityTitle: 'Schild & Spott',
+    abilityText: 'Blockt den ersten Treffer komplett und hält die Lane stabil.',
   },
   basis_twin: {
     id: 'basis_twin',
@@ -144,27 +112,65 @@ export const SNAP_CARDS: Record<string, SnapCardDef> = {
     shortName: 'Basis',
     discipline: 'linalg',
     rarity: 'common',
+    type: 'unit',
     cost: 2,
-    basePower: 3,
+    atk: 2,
+    hp: 3,
+    keywords: ['Flanken-Buff'],
     artKind: 'basis_twin',
     taskTopic: 'matrizen',
-    abilityTitle: 'Aufspann',
-    abilityText: '+2 Power für jede andere deiner Karten an diesem Ort.',
-    abilityKind: 'ally_boost',
+    abilityTitle: 'Flanken-Buff',
+    abilityText: 'Gibt benachbarten eigenen Einheiten sofort +1 ATK / +1 HP.',
+  },
+  gram_orb: {
+    id: 'gram_orb',
+    name: 'Orthogonal-Schild',
+    shortName: 'Orthogonal',
+    discipline: 'linalg',
+    rarity: 'rare',
+    type: 'spell',
+    cost: 2,
+    atk: 2,
+    hp: 0,
+    keywords: ['Schild'],
+    spellKind: 'shield_ally',
+    artKind: 'gram_orb',
+    taskTopic: 'vektorraeume',
+    abilityTitle: 'Orthogonal-Zauber',
+    abilityText: 'Gibt einer eigenen Einheit Schild sowie +1 ATK / +2 HP.',
+  },
+  det_hammer: {
+    id: 'det_hammer',
+    name: 'Det-Brecher',
+    shortName: 'det(A)',
+    discipline: 'linalg',
+    rarity: 'rare',
+    type: 'unit',
+    cost: 3,
+    atk: 4,
+    hp: 3,
+    keywords: ['Durchbruch'],
+    artKind: 'det_hammer',
+    taskTopic: 'determinanten',
+    abilityTitle: 'Durchbruch',
+    abilityText: 'Überschüssiger Schaden trifft direkt den gegnerischen Turm.',
   },
   transpose_mirror: {
     id: 'transpose_mirror',
-    name: 'Transponierte',
-    shortName: 'A^T',
+    name: 'Rang-Reduktion',
+    shortName: 'Rang -2',
     discipline: 'linalg',
     rarity: 'epic',
+    type: 'spell',
     cost: 3,
-    basePower: 5,
+    atk: 3,
+    hp: 0,
+    keywords: [],
+    spellKind: 'debuff_enemy',
     artKind: 'transpose_mirror',
     taskTopic: 'determinanten',
-    abilityTitle: 'Spiegel-Druck',
-    abilityText: 'Zieht dem gegnerischen Ort sofort -3 Power ab.',
-    abilityKind: 'enemy_drain',
+    abilityTitle: 'Kollaps-Zauber',
+    abilityText: 'Senkt gegnerische Einheit auf einer Lane um -2 ATK und fügt 2 Schaden zu.',
   },
   rank_titan: {
     id: 'rank_titan',
@@ -172,99 +178,116 @@ export const SNAP_CARDS: Record<string, SnapCardDef> = {
     shortName: 'Vollrang',
     discipline: 'linalg',
     rarity: 'epic',
+    type: 'unit',
     cost: 4,
-    basePower: 8,
+    atk: 4,
+    hp: 6,
+    keywords: ['Schild', 'Durchbruch'],
     artKind: 'rank_titan',
     taskTopic: 'vektorraeume',
-    abilityTitle: 'Allein-Herrscher',
-    abilityText: '+5 Power, wenn er deine einzige Karte an diesem Ort ist.',
-    abilityKind: 'solo_titan',
+    abilityTitle: 'Schild & Durchbruch',
+    abilityText: 'Schwerer LinAlg-Koloss mit Schild und direktem Turm-Durchbruch.',
   },
   eigen_prism: {
     id: 'eigen_prism',
-    name: 'Eigen-Prisma',
+    name: 'Eigenwert-Boost',
     shortName: 'Eigenwert',
     discipline: 'linalg',
     rarity: 'legendary',
-    cost: 4,
-    basePower: 6,
+    type: 'spell',
+    cost: 3,
+    atk: 3,
+    hp: 0,
+    keywords: ['Durchbruch'],
+    spellKind: 'buff_ally',
     artKind: 'eigen_prism',
     taskTopic: 'eigenwerte',
-    abilityTitle: 'Spektral-Boost',
-    abilityText: 'Verdoppelt seine Power, wenn du diese Runde richtig gerechnet hast.',
-    abilityKind: 'math_double',
+    abilityTitle: 'Spektral-Skalierung',
+    abilityText: 'Skaliert eine eigene Einheit um +3 ATK / +2 HP und verleiht Durchbruch.',
   },
 
-  // ── ANALYSIS 1 (TANGERINE AMBER) ─────────────────────────────
+  // ── ANALYSIS 1 (TANGERINE AMBER — GRENZWERTE, BURST & SPELLS) ────────
   limit_comet: {
     id: 'limit_comet',
-    name: 'Grenzwert-Komet',
+    name: 'Grenzwert-Läufer',
     shortName: 'Limes',
     discipline: 'analysis',
     rarity: 'common',
+    type: 'unit',
     cost: 1,
-    basePower: 3,
+    atk: 3,
+    hp: 1,
+    keywords: ['Erstschlag'],
     artKind: 'limit_comet',
     taskTopic: 'folgen',
-    abilityTitle: 'Analysis-Paar',
-    abilityText: '+3 Power, wenn hier noch eine Analysis-Karte liegt.',
-    abilityKind: 'analysis_synergy',
+    abilityTitle: 'Erstschlag',
+    abilityText: 'Schneller 1-Energie-Angreifer, ideal um feindliche Einheiten abzuräumen.',
   },
   epsilon_dome: {
     id: 'epsilon_dome',
-    name: 'Epsilon-Schild',
+    name: 'Epsilon-Barriere',
     shortName: 'ε-δ Wall',
     discipline: 'analysis',
     rarity: 'common',
+    type: 'unit',
     cost: 2,
-    basePower: 4,
+    atk: 2,
+    hp: 4,
+    keywords: ['Schild'],
     artKind: 'epsilon_dome',
     taskTopic: 'stetigkeit',
-    abilityTitle: 'Stetigkeits-Schutz',
-    abilityText: 'Schützt diesen Ort vor gegnerischen Power-Abzügen.',
-    abilityKind: 'shield_guard',
-  },
-  series_nova: {
-    id: 'series_nova',
-    name: 'Reihen-Nova',
-    shortName: 'Reihe',
-    discipline: 'analysis',
-    rarity: 'rare',
-    cost: 3,
-    basePower: 4,
-    artKind: 'series_nova',
-    taskTopic: 'reihen',
-    abilityTitle: 'Partialsumme',
-    abilityText: '+2 Power für jede gelöste Mathe-Aufgabe im Match.',
-    abilityKind: 'streak_scale',
+    abilityTitle: 'Schild-Band',
+    abilityText: 'Fängt den ersten Treffer spurlos ab und blockt feindliche Angriffe.',
   },
   tangent_lance: {
     id: 'tangent_lance',
-    name: 'Tangenten-Lanze',
+    name: 'Tangenten-Stoß',
     shortName: "f'(x)",
     discipline: 'analysis',
     rarity: 'common',
+    type: 'spell',
     cost: 2,
-    basePower: 4,
+    atk: 3,
+    hp: 0,
+    keywords: [],
+    spellKind: 'damage_lane',
     artKind: 'tangent_lance',
     taskTopic: 'ableitungen',
-    abilityTitle: 'Steigungs-Stoß',
-    abilityText: 'Zieht dem gegnerischen Ort sofort -3 Power ab.',
-    abilityKind: 'enemy_drain',
+    abilityTitle: 'Direkt-Zauber',
+    abilityText: 'Fügt der feindlichen Einheit auf einer Lane (oder dem Turm) 3 Schaden zu.',
+  },
+  series_nova: {
+    id: 'series_nova',
+    name: 'Divergenz-Schwarm',
+    shortName: 'Divergenz',
+    discipline: 'analysis',
+    rarity: 'rare',
+    type: 'spell',
+    cost: 3,
+    atk: 2,
+    hp: 0,
+    keywords: [],
+    spellKind: 'aoe_enemy',
+    artKind: 'series_nova',
+    taskTopic: 'reihen',
+    abilityTitle: 'Flächen-Zauber',
+    abilityText: 'Fügt ALLEN gegnerischen Einheiten auf dem Feld 2 Schaden zu.',
   },
   chain_spark: {
     id: 'chain_spark',
-    name: 'Ketten-Funken',
+    name: 'Ketten-Sprinter',
     shortName: 'Kette',
     discipline: 'analysis',
     rarity: 'rare',
+    type: 'unit',
     cost: 3,
-    basePower: 5,
+    atk: 3,
+    hp: 3,
+    keywords: ['Flanken-Buff', 'Erstschlag'],
     artKind: 'chain_spark',
     taskTopic: 'ableitungen',
-    abilityTitle: 'Verbund-Effekt',
-    abilityText: '+2 Power für jede andere deiner Karten an diesem Ort.',
-    abilityKind: 'ally_boost',
+    abilityTitle: 'Kette & Erstschlag',
+    abilityText: 'Bufft Nachbar-Lanes (+1/+1) und greift mit Erstschlag an.',
   },
   ivt_piercer: {
     id: 'ivt_piercer',
@@ -272,113 +295,61 @@ export const SNAP_CARDS: Record<string, SnapCardDef> = {
     shortName: 'ZWS',
     discipline: 'analysis',
     rarity: 'epic',
-    cost: 3,
-    basePower: 5,
+    type: 'unit',
+    cost: 4,
+    atk: 5,
+    hp: 3,
+    keywords: ['Erstschlag', 'Durchbruch'],
     artKind: 'ivt_piercer',
     taskTopic: 'stetigkeit',
-    abilityTitle: 'Riesen-Konter',
-    abilityText: '+5 Power, wenn der Gegner hier eine Karte mit 6+ Power hat.',
-    abilityKind: 'counter_heavy',
+    abilityTitle: 'Erstschlag & Durchbruch',
+    abilityText: 'Schneidet durch Blocker und schickt Restschaden an den Turm.',
   },
   extrema_crown: {
     id: 'extrema_crown',
-    name: 'Maximum-Krone',
-    shortName: 'Extremum',
+    name: "L'Hôpital-Strahl",
+    shortName: "L'Hôpital",
     discipline: 'analysis',
     rarity: 'epic',
+    type: 'spell',
     cost: 4,
-    basePower: 7,
+    atk: 5,
+    hp: 0,
+    keywords: [],
+    spellKind: 'damage_lane',
     artKind: 'extrema_crown',
     taskTopic: 'extrema',
-    abilityTitle: 'Gipfel-Aura',
-    abilityText: 'Gibt deinen anderen beiden Orten je +2 Power.',
-    abilityKind: 'other_lanes',
+    abilityTitle: 'Präzisions-Strahl',
+    abilityText: 'Fügt einer feindlichen Einheit (oder freiem Turm) 5 Schaden zu.',
   },
   euler_phoenix: {
     id: 'euler_phoenix',
-    name: 'Euler-Identität',
+    name: 'Euler-Koloss',
     shortName: 'Euler',
     discipline: 'analysis',
     rarity: 'legendary',
+    type: 'unit',
     cost: 5,
-    basePower: 8,
+    atk: 6,
+    hp: 5,
+    keywords: ['Schild', 'Durchbruch', 'Flanken-Buff'],
     artKind: 'euler_phoenix',
     taskTopic: 'reihen',
-    abilityTitle: 'Perfekte Harmonie',
-    abilityText: 'Verdoppelt seine Power, wenn du diese Runde richtig gerechnet hast.',
-    abilityKind: 'math_double',
+    abilityTitle: 'Legendärer Finisher',
+    abilityText: 'Schild, Durchbruch und +1/+1 für angrenzende Einheiten.',
   },
 };
 
 export const ALL_SNAP_CARD_IDS = Object.keys(SNAP_CARDS);
-
-export const SNAP_LOCATIONS: SnapLocationDef[] = [
-  {
-    id: 'eigen_bridge',
-    name: 'Eigenraum',
-    shortRule: 'LinAlg +3',
-    accent: 'blue',
-    effect: 'boost_linalg',
-  },
-  {
-    id: 'taylor_peak',
-    name: 'Taylor-Gipfel',
-    shortRule: 'Analysis +3',
-    accent: 'amber',
-    effect: 'boost_analysis',
-  },
-  {
-    id: 'det_core',
-    name: 'Det-Kern',
-    shortRule: 'Power ×2',
-    accent: 'violet',
-    effect: 'double_total',
-  },
-  {
-    id: 'convergence_gate',
-    name: 'Konvergenz',
-    shortRule: '3+ Karten: +6',
-    accent: 'emerald',
-    effect: 'swarm_bonus',
-  },
-  {
-    id: 'orthogonal_field',
-    name: 'Orthogonal',
-    shortRule: '1 Karte: +5',
-    accent: 'blue',
-    effect: 'solo_bonus',
-  },
-  {
-    id: 'chain_chamber',
-    name: 'Ketten-Feld',
-    shortRule: 'Kosten 3+: +3',
-    accent: 'amber',
-    effect: 'heavy_bonus',
-  },
-  {
-    id: 'vector_plaza',
-    name: 'Vektor-Platz',
-    shortRule: 'Alle +2',
-    accent: 'emerald',
-    effect: 'all_plus_two',
-  },
-  {
-    id: 'klausur_vault',
-    name: 'Mathe-Boost',
-    shortRule: 'Richtig: +2/K',
-    accent: 'violet',
-    effect: 'math_bonus',
-  },
-];
 
 export const STARTER_DECK_IDS = [
   'matrix_blade',
   'limit_comet',
   'kernel_shield',
   'tangent_lance',
+  'basis_twin',
   'det_hammer',
   'series_nova',
-  'gram_orb',
   'rank_titan',
 ];
 
@@ -409,16 +380,23 @@ export const SNAP_TOPIC_LABELS_DE: Record<TaskTopic, string> = {
   extrema: "Extrema & L'Hôpital",
 };
 
-const STORAGE_KEY = 'vectoria_snap_profile_v1';
+const STORAGE_KEY = 'vectoria_lanes_profile_v7';
 
 export function getCardLevel(profile: SnapProfile, cardId: string): number {
   return Math.max(1, Math.min(5, profile.cardLevels[cardId] ?? 1));
 }
 
-export function getCardPower(cardId: string, level: number): number {
+export function getCardCombatStats(cardId: string, level: number): { atk: number; hp: number } {
   const def = SNAP_CARDS[cardId];
-  if (!def) return 0;
-  return def.basePower + (Math.max(1, level) - 1);
+  if (!def) return { atk: 0, hp: 0 };
+  const bonus = Math.max(0, level - 1);
+  if (def.type === 'spell') {
+    return { atk: def.atk + Math.floor(bonus / 2), hp: 0 };
+  }
+  return {
+    atk: def.atk + Math.floor(bonus / 2),
+    hp: def.hp + bonus,
+  };
 }
 
 export function getUpgradeCost(level: number): number {
@@ -437,11 +415,11 @@ export function buildSmartRandomDeck(unlockedIds: string[]): string[] {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const linalg = pool.filter((id) => SNAP_CARDS[id]?.discipline === 'linalg');
-  const analysis = pool.filter((id) => SNAP_CARDS[id]?.discipline === 'analysis');
+  const units = pool.filter((id) => SNAP_CARDS[id]?.type === 'unit');
+  const spells = pool.filter((id) => SNAP_CARDS[id]?.type === 'spell');
   const picked: string[] = [];
-  for (const id of linalg.slice(0, 4)) picked.push(id);
-  for (const id of analysis.slice(0, 4)) picked.push(id);
+  for (const id of units.slice(0, 6)) picked.push(id);
+  for (const id of spells.slice(0, 2)) picked.push(id);
   for (const id of pool) {
     if (picked.length >= 8) break;
     if (!picked.includes(id)) picked.push(id);
@@ -464,7 +442,7 @@ export function rollVaultReward(
   const cardCount = tier === 'magic' ? 3 : 2;
   const drops: { cardId: string; isNew: boolean }[] = [];
 
-  if (locked.length > 0 && (tier !== 'silver' || Math.random() < 0.55)) {
+  if (locked.length > 0 && (tier !== 'silver' || Math.random() < 0.6)) {
     const newId = locked[Math.floor(Math.random() * locked.length)];
     drops.push({ cardId: newId, isNew: true });
   }
@@ -498,7 +476,7 @@ export function createDefaultProfile(): SnapProfile {
     quests: [
       {
         id: 'q_math_5',
-        title: '5 Mathe-Aufgaben lösen',
+        title: '5 Klausur- oder Konzept-Aufgaben lösen',
         kind: 'solve_math',
         progress: 0,
         target: 5,
@@ -507,7 +485,7 @@ export function createDefaultProfile(): SnapProfile {
       },
       {
         id: 'q_win_2',
-        title: '2 Duelle gewinnen',
+        title: '2 Lane-Duelle gewinnen',
         kind: 'win_matches',
         progress: 0,
         target: 2,
@@ -517,7 +495,7 @@ export function createDefaultProfile(): SnapProfile {
       },
       {
         id: 'q_play_12',
-        title: '12 Taktik-Karten ausspielen',
+        title: '12 Karten auf Lanes ausspielen',
         kind: 'play_cards',
         progress: 0,
         target: 12,
@@ -527,6 +505,7 @@ export function createDefaultProfile(): SnapProfile {
       },
     ],
     topicStats: {},
+    weaknessLog: {},
   };
 }
 
@@ -551,6 +530,7 @@ export function loadSnapProfile(): SnapProfile {
           : base.unlockedCards,
       vaults: Array.isArray(parsed.vaults) ? parsed.vaults.slice(0, 3) : base.vaults,
       quests: Array.isArray(parsed.quests) && parsed.quests.length > 0 ? parsed.quests : base.quests,
+      weaknessLog: parsed.weaknessLog && typeof parsed.weaknessLog === 'object' ? parsed.weaknessLog : {},
     };
   } catch {
     return createDefaultProfile();

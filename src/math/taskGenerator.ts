@@ -17,16 +17,21 @@ export interface MathTaskOption {
   isCorrect: boolean;
 }
 
+export type TaskTier = 'concept' | 'exam';
+
 export interface MathTask {
   id: string;
   topic: TaskTopic;
   topicBadge: string;
   discipline: 'linalg' | 'analysis';
+  tier?: TaskTier;
+  diagnosticTag?: string;
   prompt: string;
   formulaLatex: string;
   options: MathTaskOption[];
   explanationLatex: string;
   explanationText: string;
+  solutionSteps?: string[];
   /** Seconds for golden Speed-Crit bonus */
   bonusSeconds: number;
   /** True for ultra-fast 2-button Wahr/Falsch Blitz-Konter tasks */
@@ -735,3 +740,410 @@ export function generateTaskForCard(
       return rng() < 0.5 ? genDeterminantTask(rng, hard) : genDerivativeTask(rng, hard);
   }
 }
+
+// ── SERIOUS UNI-KLAUSUR ENGINE: KONZEPT-CHECKS & KLAUSUR-AUFGABEN ───────────
+
+interface ConceptCheckSpec {
+  id: string;
+  topic: TaskTopic;
+  diagnosticTag: string;
+  discipline: 'linalg' | 'analysis';
+  prompt: string;
+  formulaLatex: string;
+  correctLatex: string;
+  distractors: string[];
+  explanationText: string;
+  solutionSteps: string[];
+}
+
+const CONCEPT_CHECK_BANK: ConceptCheckSpec[] = [
+  {
+    id: 'cc_lhopital_precond',
+    topic: 'extrema',
+    diagnosticTag: "L'Hôpital-Voraussetzung",
+    discipline: 'analysis',
+    prompt: "Darf hier die Regel von L'Hôpital direkt angewendet werden?",
+    formulaLatex: '\\lim_{x\\to 0} \\frac{\\cos(x)}{x + 1}',
+    correctLatex: '\\text{Nein, kein } \\frac{0}{0}\\text{-Typ}',
+    distractors: [
+      '\\text{Ja, ergibt } \\lim \\frac{-\\sin(x)}{1} = 0',
+      '\\text{Ja, weil Nenner linear}',
+      '\\text{Nein, da } \\cos(x) \\text{ nicht diffbar}',
+    ],
+    explanationText: 'Zähler → 1 und Nenner → 1: kein unbestimmter Ausdruck 0/0! Direkt einsetzen ergibt 1.',
+    solutionSteps: [
+      '\\lim_{x\\to 0} \\cos(x) = 1,\\quad \\lim_{x\\to 0}(x+1) = 1',
+      '\\text{Kein } \\frac{0}{0}\\text{- oder } \\frac{\\infty}{\\infty}\\text{-Ausdruck } \\implies \\text{L\'Hôpital verboten!}',
+      '\\lim_{x\\to 0} \\frac{\\cos(x)}{x+1} = \\frac{1}{1} = 1',
+    ],
+  },
+  {
+    id: 'cc_rank_kernel',
+    topic: 'vektorraeume',
+    diagnosticTag: 'Dimensionssatz (Rang & Kern)',
+    discipline: 'linalg',
+    prompt: 'Matrix A ∈ ℝ^{3×5} hat Rang 3. Welche Dimension hat der Kern ker(A)?',
+    formulaLatex: 'A \\in \\mathbb{R}^{3\\times 5},\\quad \\mathrm{rg}(A) = 3 \\implies \\dim\\ker(A) = ?',
+    correctLatex: '2',
+    distractors: ['0', '3', '5'],
+    explanationText: 'Dimensionssatz: dim ker(A) + rg(A) = Spaltenzahl n = 5, also dim ker(A) = 5 − 3 = 2.',
+    solutionSteps: [
+      '\\text{Dimensionssatz: } \\dim\\ker(A) + \\mathrm{rg}(A) = n_{\\text{Spalten}}',
+      '\\dim\\ker(A) = 5 - 3 = 2',
+    ],
+  },
+  {
+    id: 'cc_harmonic_div',
+    topic: 'reihen',
+    diagnosticTag: 'Nullfolgenkriterium',
+    discipline: 'analysis',
+    prompt: 'Welche Aussage zur harmonischen Reihe ist korrekt?',
+    formulaLatex: '\\sum_{n=1}^{\\infty} \\frac{1}{n}',
+    correctLatex: '\\text{Divergiert trotz } a_n \\to 0',
+    distractors: [
+      '\\text{Konvergiert, da } \\frac{1}{n} \\to 0',
+      '\\text{Konvergiert gegen } e',
+      '\\text{Konvergiert nach Leibniz}',
+    ],
+    explanationText: 'a_n → 0 ist nur notwendig, nicht hinreichend! Die harmonische Reihe divergiert bestimmt gegen ∞.',
+    solutionSteps: [
+      'a_n = \\frac{1}{n} \\to 0 \\text{ ist nur notwendige Bedingung}',
+      '\\text{Minoranten-Abschätzung: } \\sum_{n=1}^{\\infty}\\frac{1}{n} = \\infty \\text{ (divergent)}',
+    ],
+  },
+  {
+    id: 'cc_counterexample_diff',
+    topic: 'stetigkeit',
+    diagnosticTag: 'Stetigkeit vs. Diffbarkeit',
+    discipline: 'analysis',
+    prompt: 'Welches Gegenbeispiel widerlegt „Stetig ⇒ Differenzierbar“ bei x = 0?',
+    formulaLatex: 'f \\text{ stetig bei } 0 \\;\\not\\!\\implies f \\text{ diffbar bei } 0',
+    correctLatex: 'f(x) = |x|',
+    distractors: ['f(x) = x^2', 'f(x) = e^x', 'f(x) = \\sin(x)'],
+    explanationText: 'f(x) = |x| ist bei 0 stetig, aber linksseitiger (−1) ≠ rechtsseitiger (+1) Grenzwert des Differenzenquotienten.',
+    solutionSteps: [
+      '\\lim_{h\\to 0^-} \\frac{|h|-0}{h} = -1 \\neq +1 = \\lim_{h\\to 0^+} \\frac{|h|-0}{h}',
+      '\\implies f(x) = |x| \\text{ ist stetig, aber bei } x=0 \\text{ nicht differenzierbar.}',
+    ],
+  },
+  {
+    id: 'cc_det_invertible',
+    topic: 'determinanten',
+    diagnosticTag: 'Invertierbarkeit & Determinante',
+    discipline: 'linalg',
+    prompt: 'Wann ist eine quadratische Matrix A ∈ ℝ^{n×n} NICHT invertierbar?',
+    formulaLatex: 'A \\in \\mathbb{R}^{n\\times n} \\text{ singulär} \\iff \\; ?',
+    correctLatex: '\\det(A) = 0',
+    distractors: ['\\mathrm{tr}(A) = 0', '\\det(A) = -1', 'A = A^T'],
+    explanationText: 'A ist genau dann singulär (nicht invertierbar), wenn det(A) = 0 (äquivalent: 0 ist Eigenwert).',
+    solutionSteps: [
+      'A \\text{ invertierbar} \\iff \\det(A) \\neq 0 \\iff \\ker(A) = \\{0\\}',
+      '\\text{Spur } 0 \\text{ oder } \\det(A) = -1 \\text{ verhindern Invertierbarkeit nicht!}',
+    ],
+  },
+  {
+    id: 'cc_ratio_test',
+    topic: 'reihen',
+    diagnosticTag: 'Quotientenkriterium',
+    discipline: 'analysis',
+    prompt: 'Welches Kriterium löst diese Fakultäts-Reihe am schnellsten?',
+    formulaLatex: '\\sum_{n=0}^{\\infty} \\frac{3^n}{n!}',
+    correctLatex: '\\text{Quotientenkriterium}',
+    distractors: [
+      '\\text{Leibnizkriterium}',
+      '\\text{Zwischenwertsatz}',
+      '\\text{Monotoniekriterium}',
+    ],
+    explanationText: 'Bei Fakultäten (n!) kürzt das Quotientenkriterium |a_{n+1}/a_n| = 3/(n+1) → 0 < 1 sofort alles weg!',
+    solutionSteps: [
+      '\\left|\\frac{a_{n+1}}{a_n}\\right| = \\frac{3^{n+1}}{(n+1)!} \\cdot \\frac{n!}{3^n} = \\frac{3}{n+1}',
+      '\\lim_{n\\to\\infty} \\frac{3}{n+1} = 0 < 1 \\implies \\text{absolut konvergent!}',
+    ],
+  },
+  {
+    id: 'cc_eigen_zero',
+    topic: 'eigenwerte',
+    diagnosticTag: 'Eigenwerte & Kern',
+    discipline: 'linalg',
+    prompt: 'Was folgt sofort, wenn λ = 0 ein Eigenwert von A ist?',
+    formulaLatex: '\\exists\\, v \\neq 0 :\\; Av = 0\\cdot v = 0',
+    correctLatex: '\\det(A) = 0 \\text{ (nicht invertierbar)}',
+    distractors: [
+      'A \\text{ ist die Nullmatrix}',
+      '\\mathrm{rg}(A) = n',
+      'A \\text{ ist orthogonal}',
+    ],
+    explanationText: 'Av = 0 mit v ≠ 0 heißt ker(A) ≠ {0}, also ist A singulär und det(A) = 0.',
+    solutionSteps: [
+      'Av = 0 \\text{ mit } v \\neq 0 \\implies v \\in \\ker(A) \\setminus \\{0\\}',
+      '\\dim\\ker(A) \\ge 1 \\implies \\det(A) = 0',
+    ],
+  },
+  {
+    id: 'cc_ivt_req',
+    topic: 'stetigkeit',
+    diagnosticTag: 'Zwischenwertsatz (ZWS)',
+    discipline: 'analysis',
+    prompt: 'Welche Voraussetzung fehlt für den ZWS auf [a, b] bei f(a) < 0 < f(b)?',
+    formulaLatex: 'f(a) < 0 < f(b) \\implies \\exists\\, c \\in (a,b): f(c) = 0',
+    correctLatex: 'f \\text{ muss stetig auf } [a,b] \\text{ sein}',
+    distractors: [
+      'f \\text{ muss diffbar sein}',
+      'f \\text{ muss monoton sein}',
+      'f\'(a) > 0 \\text{ muss gelten}',
+    ],
+    explanationText: 'Der Zwischenwertsatz braucht nur Stetigkeit auf dem kompakten Intervall [a, b] — weder Diffbarkeit noch Monotonie!',
+    solutionSteps: [
+      '\\text{Voraussetzung ZWS: } f \\in C([a,b]) \\text{ und } f(a)\\cdot f(b) < 0',
+      '\\text{Ohne Stetigkeit (z. B. Sprungstelle) kann } f \\text{ die } 0 \\text{ überspringen!}',
+    ],
+  },
+];
+
+function genExamDeterminant(rng: () => number): MathTask {
+  const a = randInt(1, 5, rng);
+  const b = randInt(-4, 4, rng) || 2;
+  const c = randInt(-3, 4, rng) || -2;
+  const d = randInt(1, 5, rng);
+  const det = a * d - b * c;
+  // Classic Klausur distractors: sign error ad + bc, swapped ac - bd, off by 2bc
+  return {
+    id: `exam_det_${a}_${b}_${c}_${d}`,
+    topic: 'determinanten',
+    topicBadge: 'Klausur · Determinante',
+    discipline: 'linalg',
+    tier: 'exam',
+    diagnosticTag: 'Determinanten (2×2)',
+    prompt: 'Berechne det(A) und achte auf das Vorzeichen!',
+    formulaLatex: `A = \\begin{pmatrix} ${a} & ${b} \\\\ ${c} & ${d} \\end{pmatrix},\\quad \\det(A) = ?`,
+    options: buildNumericOptions(det, [a * d + b * c, a * c - b * d, -det], rng),
+    explanationLatex: `\\det(A) = (${a})(${d}) - (${b})(${c}) = ${a * d} - (${b * c}) = ${det}`,
+    explanationText: `Merkregel ad − bc: (${a}·${d}) − (${b}·${c}) = ${det}.`,
+    solutionSteps: [
+      `\\det(A) = a\\cdot d - b\\cdot c`,
+      `= (${a})\\cdot(${d}) - (${b})\\cdot(${c}) = ${a * d} - (${b * c})`,
+      `= ${det}`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+function genExamEigenTraceDet(rng: () => number): MathTask {
+  const l1 = randInt(1, 5, rng);
+  const l2 = randInt(-3, 4, rng) || -2;
+  const tr = l1 + l2;
+  const dt = l1 * l2;
+  // Classic distractors: wrong sign of l2, tr - l1 confusion, det / l1
+  return {
+    id: `exam_eig_${l1}_${l2}`,
+    topic: 'eigenwerte',
+    topicBadge: 'Klausur · Eigenwerte',
+    discipline: 'linalg',
+    tier: 'exam',
+    diagnosticTag: 'Eigenwerte (Spur & Det)',
+    prompt: `A ∈ ℝ^{2×2} hat Spur ${tr}, Determinante ${dt} und Eigenwert λ₁ = ${l1}. Bestimme λ₂!`,
+    formulaLatex: `\\mathrm{tr}(A) = ${tr},\\quad \\det(A) = ${dt},\\quad \\lambda_1 = ${l1} \\implies \\lambda_2 = ?`,
+    options: buildNumericOptions(l2, [-l2, tr + l1, dt - l1], rng),
+    explanationLatex: `\\lambda_1 + \\lambda_2 = \\mathrm{tr}(A) \\implies \\lambda_2 = ${tr} - ${l1} = ${l2}`,
+    explanationText: `Summe der Eigenwerte = Spur (${tr}), Produkt = Det (${dt}). Also λ₂ = ${tr} − ${l1} = ${l2}.`,
+    solutionSteps: [
+      `\\text{Spur-Regel: } \\lambda_1 + \\lambda_2 = \\mathrm{tr}(A) = ${tr}`,
+      `\\lambda_2 = ${tr} - (${l1}) = ${l2}`,
+      `\\text{Probe via Det: } (${l1})\\cdot(${l2}) = ${dt} \\;\\checkmark`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+function genExamChainDerivative(rng: () => number): MathTask {
+  const k = randInt(2, 4, rng);
+  const c = randInt(1, 3, rng);
+  const x0 = randInt(1, 2, rng);
+  // f(x) = (kx + c)^2 => f'(x) = 2(kx + c) * k
+  const inner = k * x0 + c;
+  const ans = 2 * inner * k;
+  const forgotInnerDeriv = 2 * inner; // #1 Klausur mistake!
+  return {
+    id: `exam_chain_${k}_${c}_${x0}`,
+    topic: 'ableitungen',
+    topicBadge: 'Klausur · Kettenregel',
+    discipline: 'analysis',
+    tier: 'exam',
+    diagnosticTag: 'Kettenregel',
+    prompt: `Berechne f'(${x0}) mit der Kettenregel!`,
+    formulaLatex: `f(x) = (${k}x + ${c})^2 \\implies f'(${x0}) = ?`,
+    options: buildNumericOptions(ans, [forgotInnerDeriv, k * inner, ans + k], rng),
+    explanationLatex: `f'(x) = 2(${k}x+${c})\\cdot ${k} \\implies f'(${x0}) = 2\\cdot ${inner}\\cdot ${k} = ${ans}`,
+    explanationText: `Innere Ableitung (${k}) nicht vergessen! 2·(${inner})·${k} = ${ans}.`,
+    solutionSteps: [
+      `\\text{Kettenregel: } (g(h(x)))' = g'(h(x))\\cdot h'(x)`,
+      `f'(x) = 2(${k}x + ${c}) \\cdot ${k}`,
+      `f'(${x0}) = 2\\cdot(${k}\\cdot${x0} + ${c})\\cdot ${k} = 2\\cdot ${inner}\\cdot ${k} = ${ans}`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+function genExamGeoSeriesValue(rng: () => number): MathTask {
+  const a = pick([2, 3, 4, 6], rng);
+  // q = 1/2 -> sum = a / (1 - 1/2) = 2a
+  const ans = a * 2;
+  // Classic distractors: starting at k=1 mistake (ans - a = a), or a/(1+q)
+  return {
+    id: `exam_geo_${a}`,
+    topic: 'reihen',
+    topicBadge: 'Klausur · Geometrische Reihe',
+    discipline: 'analysis',
+    tier: 'exam',
+    diagnosticTag: 'Geometrische Reihe',
+    prompt: 'Berechne den exakten Wert dieser konvergenten Reihe (Start k = 0)!',
+    formulaLatex: `\\sum_{k=0}^{\\infty} ${a}\\cdot\\left(\\frac{1}{2}\\right)^k = ?`,
+    options: buildNumericOptions(ans, [a, Math.round(a / 2), ans + a], rng),
+    explanationLatex: `\\frac{a}{1-q} = \\frac{${a}}{1 - \\frac{1}{2}} = ${ans}`,
+    explanationText: `Formel a/(1 − q) für k = 0: ${a} / (1/2) = ${ans}.`,
+    solutionSteps: [
+      `|q| = \\frac{1}{2} < 1 \\implies \\text{Reihe konvergiert}`,
+      `\\sum_{k=0}^{\\infty} a\\,q^k = \\frac{a}{1-q} = \\frac{${a}}{1 - \\frac{1}{2}}`,
+      `= ${a}\\cdot 2 = ${ans}`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+function genExamLhopitalLimit(rng: () => number): MathTask {
+  const k = randInt(2, 6, rng);
+  const m = randInt(1, 3, rng);
+  // lim_{x->0} sin(kx) / (mx) -> k/m (pick multiples so integer!)
+  const num = k * m;
+  const ans = k;
+  return {
+    id: `exam_lhop_${num}_${m}`,
+    topic: 'folgen',
+    topicBadge: "Klausur · L'Hôpital",
+    discipline: 'analysis',
+    tier: 'exam',
+    diagnosticTag: "L'Hôpital-Grenzwert",
+    prompt: "Berechne den Grenzwert (Typ 0/0) mit L'Hôpital!",
+    formulaLatex: `\\lim_{x\\to 0} \\frac{\\sin(${num}x)}{${m}x} = ?`,
+    options: buildNumericOptions(ans, [num, 0, 1], rng),
+    explanationLatex: `\\lim_{x\\to 0}\\frac{${num}\\cos(${num}x)}{${m}} = \\frac{${num}}{${m}} = ${ans}`,
+    explanationText: `Zähler und Nenner getrennt ableiten: (${num}·cos(0)) / ${m} = ${ans}.`,
+    solutionSteps: [
+      `\\text{Prüfung: } \\frac{\\sin(0)}{0} = \\frac{0}{0} \\implies \\text{L'Hôpital anwendbar}`,
+      `= \\lim_{x\\to 0} \\frac{${num}\\cos(${num}x)}{${m}} = \\frac{${num}\\cdot 1}{${m}} = ${ans}`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+function genExamMatrixVec(rng: () => number): MathTask {
+  const a = randInt(1, 4, rng);
+  const b = randInt(-3, 3, rng) || -2;
+  const c = randInt(-2, 3, rng) || 2;
+  const d = randInt(1, 4, rng);
+  const x = randInt(1, 3, rng);
+  const y = randInt(-2, 3, rng) || -1;
+  const r1 = a * x + b * y;
+  const r2 = c * x + d * y;
+  return {
+    id: `exam_mv_${a}_${b}_${c}_${d}_${x}_${y}`,
+    topic: 'matrizen',
+    topicBadge: 'Klausur · Matrix × Vektor',
+    discipline: 'linalg',
+    tier: 'exam',
+    diagnosticTag: 'Matrix-Vektor-Produkt',
+    prompt: 'Berechne das Matrix-Vektor-Produkt A · v!',
+    formulaLatex: `\\begin{pmatrix}${a} & ${b}\\\\ ${c} & ${d}\\end{pmatrix}\\begin{pmatrix}${x}\\\\ ${y}\\end{pmatrix} = ?`,
+    options: buildTextOptions(
+      `\\begin{pmatrix}${r1}\\\\ ${r2}\\end{pmatrix}`,
+      [
+        `\\begin{pmatrix}${a * x - b * y}\\\\ ${c * x - d * y}\\end{pmatrix}`,
+        `\\begin{pmatrix}${a * x + c * y}\\\\ ${b * x + d * y}\\end{pmatrix}`,
+        `\\begin{pmatrix}${r2}\\\\ ${r1}\\end{pmatrix}`,
+      ],
+      rng,
+    ),
+    explanationLatex: `\\begin{pmatrix}${a}\\cdot(${x}) + (${b})\\cdot(${y})\\\\ ${c}\\cdot(${x}) + (${d})\\cdot(${y})\\end{pmatrix} = \\begin{pmatrix}${r1}\\\\ ${r2}\\end{pmatrix}`,
+    explanationText: `Zeile mal Spalte: oben ${r1}, unten ${r2}.`,
+    solutionSteps: [
+      `\\text{Zeile 1: } (${a})\\cdot(${x}) + (${b})\\cdot(${y}) = ${a * x} + (${b * y}) = ${r1}`,
+      `\\text{Zeile 2: } (${c})\\cdot(${x}) + (${d})\\cdot(${y}) = ${c * x} + (${d * y}) = ${r2}`,
+    ],
+    bonusSeconds: 12,
+    isKlausurPro: true,
+  };
+}
+
+/**
+ * Primary v7.0 Tiered Exam Generator:
+ * - 'concept' (+2 Energy): Intuition, Voraussetzungen, Gegenbeispiele, Kriterienwahl.
+ * - 'exam' (+4 Energy + 1 Overdrive): Real calculation & derivation tasks with realistic Klausur distractors + full KaTeX solutionSteps!
+ * Optionally targets a specific `preferredTag` (for Schwachstellen-Drill!).
+ */
+export function generateTieredExamTask(
+  tier: TaskTier,
+  preferredTag?: string | null,
+  rng: () => number = Math.random,
+): MathTask {
+  if (preferredTag) {
+    const matchConcept = CONCEPT_CHECK_BANK.find((c) => c.diagnosticTag === preferredTag);
+    if (matchConcept && (tier === 'concept' || rng() < 0.6)) {
+      return {
+        id: `${matchConcept.id}_${Math.floor(rng() * 10000)}`,
+        topic: matchConcept.topic,
+        topicBadge: 'Konzept-Check',
+        discipline: matchConcept.discipline,
+        tier: 'concept',
+        diagnosticTag: matchConcept.diagnosticTag,
+        prompt: matchConcept.prompt,
+        formulaLatex: matchConcept.formulaLatex,
+        options: buildTextOptions(matchConcept.correctLatex, matchConcept.distractors, rng),
+        explanationLatex: matchConcept.solutionSteps[matchConcept.solutionSteps.length - 1] ?? '',
+        explanationText: matchConcept.explanationText,
+        solutionSteps: matchConcept.solutionSteps,
+        bonusSeconds: 10,
+      };
+    }
+    if (preferredTag.includes('Determinante')) return genExamDeterminant(rng);
+    if (preferredTag.includes('Eigenwert')) return genExamEigenTraceDet(rng);
+    if (preferredTag.includes('Kettenregel')) return genExamChainDerivative(rng);
+    if (preferredTag.includes('Geometrische')) return genExamGeoSeriesValue(rng);
+    if (preferredTag.includes("L'Hôpital")) return genExamLhopitalLimit(rng);
+    if (preferredTag.includes('Matrix')) return genExamMatrixVec(rng);
+  }
+
+  if (tier === 'concept') {
+    const spec = pick(CONCEPT_CHECK_BANK, rng);
+    return {
+      id: `${spec.id}_${Math.floor(rng() * 10000)}`,
+      topic: spec.topic,
+      topicBadge: 'Konzept-Check',
+      discipline: spec.discipline,
+      tier: 'concept',
+      diagnosticTag: spec.diagnosticTag,
+      prompt: spec.prompt,
+      formulaLatex: spec.formulaLatex,
+      options: buildTextOptions(spec.correctLatex, spec.distractors, rng),
+      explanationLatex: spec.solutionSteps[spec.solutionSteps.length - 1] ?? '',
+      explanationText: spec.explanationText,
+      solutionSteps: spec.solutionSteps,
+      bonusSeconds: 10,
+    };
+  }
+
+  const examGenerators = [
+    genExamDeterminant,
+    genExamEigenTraceDet,
+    genExamChainDerivative,
+    genExamGeoSeriesValue,
+    genExamLhopitalLimit,
+    genExamMatrixVec,
+  ];
+  return pick(examGenerators, rng)(rng);
+}
+

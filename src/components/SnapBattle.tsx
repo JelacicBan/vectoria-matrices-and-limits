@@ -2,11 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Coins,
   Flame,
+  GraduationCap,
+  Lightbulb,
   RotateCcw,
+  Shield,
   Sparkles,
+  Swords,
   Trophy,
   Volume2,
   VolumeX,
@@ -30,20 +37,24 @@ import {
   type VaultTier,
 } from '../game/snapCards';
 import {
-  applyEnemyCardToLocation,
-  createSnapMatch,
-  endSnapTurn,
-  evaluateLocationScores,
-  playPlayerCardToLocation,
-  resolveMathTurn,
-  toggleDoubleStakes,
-  type SnapMatchState,
+  applyOverdriveToLane,
+  applyRemoteEnemyAction,
+  canPlayCardOnLane,
+  createLaneMatch,
+  playPlayerCardOnLane,
+  resolveCombatRound,
+  resolveMathChallenge,
+  selectMathTier,
+  type LaneCombatEvent,
+  type LaneIndex,
+  type LaneMatchState,
 } from '../game/snapEngine';
 import {
   createSeededRng,
-  generateTaskForCard,
+  generateTieredExamTask,
   type MathTask,
   type MathTaskOption,
+  type TaskTier,
   type TaskTopic,
 } from '../math/taskGenerator';
 import { RewardCapsuleSvg } from './icons/GameIcons';
@@ -63,6 +74,7 @@ export interface SnapMatchResult {
   maxStreak: number;
   vaultReward?: VaultTier;
   topicOutcomes: { topic: TaskTopic; solved: boolean }[];
+  missedDiagnosticTags: string[];
 }
 
 interface SnapBattleProps {
@@ -76,24 +88,7 @@ interface SnapBattleProps {
   onPlayAgain: () => void;
 }
 
-const LOCATION_ACCENT: Record<string, { border: string; pill: string; bg: string }> = {
-  blue: { border: 'border-[#7DD3FC]', pill: 'bg-[#E0F2FE] text-[#0369A1]', bg: 'bg-[#F0F9FF]' },
-  amber: { border: 'border-[#FCD34D]', pill: 'bg-[#FEF3C7] text-[#B45309]', bg: 'bg-[#FFFBEB]' },
-  violet: { border: 'border-[#D8B4FE]', pill: 'bg-[#F3E8FF] text-[#7E22CE]', bg: 'bg-[#FAF5FF]' },
-  emerald: { border: 'border-[#86EFAC]', pill: 'bg-[#DCFCE7] text-[#15803D]', bg: 'bg-[#F0FDF4]' },
-};
-
-const TOPIC_CARD_MAP: Record<TaskTopic, string> = {
-  determinanten: 'det_strike',
-  matrizen: 'matrix_knight',
-  vektorraeume: 'gram_guard',
-  eigenwerte: 'eigen_dragon',
-  ableitungen: 'tangent_mage',
-  extrema: 'lhopital_bolt',
-  folgen: 'limit_archer',
-  reihen: 'geo_barrage',
-  stetigkeit: 'eps_barrier',
-};
+const LANE_INDICES: LaneIndex[] = [0, 1, 2];
 
 export const SnapBattle: React.FC<SnapBattleProps> = ({
   profile,
@@ -109,414 +104,664 @@ export const SnapBattle: React.FC<SnapBattleProps> = ({
     seedCode
       ? createSeededRng(seedCode.trim().toUpperCase())
       : liveRoom
-        ? createSeededRng(`SNAP_${liveRoom.code}`)
+        ? createSeededRng(`LANES_${liveRoom.code}`)
         : Math.random,
   );
 
-  const [match, setMatch] = useState<SnapMatchState>(() =>
-    createSnapMatch(profile.activeDeck, rngRef.current),
+  const [match, setMatch] = useState<LaneMatchState>(() =>
+    createLaneMatch(profile.activeDeck, rngRef.current),
   );
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
+  const [overdriveMode, setOverdriveMode] = useState(false);
+
+  // Math challenge UI state
   const [currentTask, setCurrentTask] = useState<MathTask | null>(null);
-  const [answeredOptId, setAnsweredOptId] = useState<string | null>(null);
-  const [lastSolved, setLastSolved] = useState<boolean | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<{
+    correct: boolean;
+    chosenId: string;
+    energyGained: number;
+    overdriveGained: number;
+    diagnosticTag: string;
+  } | null>(null);
+
+  // Combat animation state (Left -> Center -> Right)
+  const [resolvingLane, setResolvingLane] = useState<LaneIndex | null>(null);
+  const [laneCallouts, setLaneCallouts] = useState<Partial<Record<LaneIndex, string>>>({});
+  const [towerHitSide, setTowerHitSide] = useState<'player' | 'enemy' | null>(null);
+
+  // Post-match Klausur-Debrief state
+  const [endTab, setEndTab] = useState<'summary' | 'debrief'>('summary');
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [finalResult, setFinalResult] = useState<SnapMatchResult | null>(null);
-  const finishedRef = useRef(false);
-  const topicOutcomesRef = useRef<{ topic: TaskTopic; solved: boolean }[]>([]);
+  const finishReportedRef = useRef(false);
 
-  // Generate a crisp LinAlg 1 or Analysis 1 task at the start of every round's math phase
-  useEffect(() => {
-    if (match.phase !== 'math') return;
-    const handCardId = match.playerHand[match.round % Math.max(1, match.playerHand.length)];
-    const def = SNAP_CARDS[handCardId];
-    const legacyId = def ? TOPIC_CARD_MAP[def.taskTopic] : 'det_strike';
-    const hardMode = match.round >= 4 || profile.trophies >= 200;
-    const task = generateTaskForCard(legacyId, hardMode, rngRef.current, def?.taskTopic ?? null);
-    setCurrentTask(task);
-    setAnsweredOptId(null);
-    setLastSolved(null);
-    setSelectedHandIdx(null);
-  }, [match.phase, match.round, match.playerHand, profile.trophies]);
+  // Live 1v1 Multiplayer room sync
+  const [remoteRoom, setRemoteRoom] = useState<MultiplayerRoom | null>(liveRoom);
+  const appliedRemoteActionsRef = useRef<Set<string>>(new Set());
 
-  // Android Hardware Back Button support
-  useEffect(() => {
-    window.onVectoriaBack = () => {
-      onExit();
-      return true;
-    };
-    return () => {
-      window.onVectoriaBack = undefined;
-    };
-  }, [onExit]);
-
-  // Live 1v1 Multiplayer Firebase sync (reuses 5/5-audited rooms/{code}/actions schema!)
   useEffect(() => {
     if (!liveRoom) return;
     const unsub = subscribeMultiplayerRoom(
       liveRoom.code,
-      (updatedRoom) => {
-        if (updatedRoom.status === 'finished') {
-          recordVerifiedRoomScore(updatedRoom).catch(() => {});
-        } else if (updatedRoom.status === 'pending_finish') {
-          if (!finishedRef.current) {
-            rejectPendingRoomFinish(updatedRoom.code).catch(() => {});
-          } else {
-            finalizeMultiplayerRoom(updatedRoom.code, match.winner === 'player')
-              .then((c) => (c?.status === 'finished' ? recordVerifiedRoomScore(c) : undefined))
-              .catch(() => {});
-          }
+      (room) => {
+        setRemoteRoom(room);
+        if (room.status === 'pending_finish' && room.finishRequestedBy) {
+          rejectPendingRoomFinish(room.code).catch(() => {});
         }
       },
       (action) => {
-        // Decode "loc0:matrix_blade" -> locationIndex 0, cardId 'matrix_blade'
-        const m = /^loc([012]):([a-z0-9_]+)$/.exec(action.cardId);
-        if (!m) return;
-        const locIdx = Number(m[1]) as 0 | 1 | 2;
-        const cId = m[2];
-        setMatch((prev) =>
-          applyEnemyCardToLocation(prev, cId, locIdx, action.cardLevel, action.isSuperCrit),
-        );
+        if (action.id && appliedRemoteActionsRef.current.has(action.id)) return;
+        if (action.id) appliedRemoteActionsRef.current.add(action.id);
+
+        // Parse lane-encoded action: "l{0|1|2}:{cardId}:{0|1}"
+        const parts = action.cardId.split(':');
+        if (parts.length >= 2 && parts[0].startsWith('l')) {
+          const parsedLane = Number(parts[0].slice(1));
+          const cardId = parts[1];
+          const odFlag = parts[2] === '1';
+          if (parsedLane === 0 || parsedLane === 1 || parsedLane === 2) {
+            setMatch((prev) =>
+              applyRemoteEnemyAction(prev, cardId, parsedLane, action.cardLevel || 1, odFlag),
+            );
+          }
+        }
       },
     );
     return unsub;
-  }, [liveRoom, match.winner]);
+  }, [liveRoom]);
 
-  const scores = useMemo(() => evaluateLocationScores(match), [match]);
-
-  // Resolve final match rewards cleanly once Round 5 ends
+  // Report match finish once
   useEffect(() => {
-    if (match.phase !== 'finished' || finishedRef.current) return;
-    finishedRef.current = true;
+    if (match.phase !== 'finished' || finishReportedRef.current) return;
+    finishReportedRef.current = true;
 
-    const locationsWon = scores.filter((s) => s.leader === 'player').length;
     const won = match.winner === 'player';
-    const draw = match.winner === 'draw';
-    const stakeMult = match.doubled ? 2 : 1;
-
-    if (won) {
-      sfx.playVictory();
-      triggerHaptic('tower');
-    } else {
-      sfx.playSingularBuzz();
-      triggerHaptic('error');
-    }
-
-    const goldEarned = (won ? 45 + locationsWon * 10 : draw ? 25 : 15) * stakeMult;
-    const trophiesDelta = won ? 24 * stakeMult : draw ? 4 : -Math.min(12, Math.floor(profile.trophies * 0.1));
+    const draw = match.winner === null;
+    const goldEarned = won ? 55 + match.mathSolvedTotal * 6 : 20 + match.mathSolvedTotal * 4;
+    const trophiesDelta = won ? 28 : -10;
+    const xpEarned = won ? 65 : 30;
     const vaultReward: VaultTier | undefined = won
-      ? locationsWon === 3
-        ? 'magic'
-        : match.doubled
-          ? 'gold'
-          : 'silver'
+      ? match.mathSolvedTotal >= 4
+        ? 'gold'
+        : 'silver'
       : undefined;
+
+    const topicOutcomes = match.mathLog.map((m) => ({
+      topic: m.topic,
+      solved: m.solved,
+    }));
+    const missedDiagnosticTags = match.mathLog
+      .filter((m) => !m.solved)
+      .map((m) => m.diagnosticTag);
 
     const result: SnapMatchResult = {
       won,
       draw,
-      locationsWon,
+      locationsWon: won ? 3 : 0,
       goldEarned,
       trophiesDelta,
-      xpEarned: won ? 60 : 25,
+      xpEarned,
       mathSolved: match.mathSolvedTotal,
       mathTotal: match.mathAttemptedTotal,
       cardsPlayed: match.cardsPlayedCount,
       maxStreak: match.maxStreak,
       vaultReward,
-      topicOutcomes: topicOutcomesRef.current,
+      topicOutcomes,
+      missedDiagnosticTags,
     };
+
     setFinalResult(result);
-    onFinish(result);
-
-    if (liveRoom) {
-      finalizeMultiplayerRoom(liveRoom.code, won)
-        .then((c) => (c?.status === 'finished' ? recordVerifiedRoomScore(c) : undefined))
-        .catch(() => {});
-    }
-  }, [match, scores, profile.trophies, liveRoom, onFinish]);
-
-  const handleAnswerMath = (opt: MathTaskOption) => {
-    if (!currentTask || answeredOptId) return;
-    setAnsweredOptId(opt.id);
-    setLastSolved(opt.isCorrect);
-    topicOutcomesRef.current.push({ topic: currentTask.topic, solved: opt.isCorrect });
-
-    if (opt.isCorrect) {
+    if (won) {
       sfx.playConvergenceChime();
       triggerHaptic('crit');
     } else {
       sfx.playSingularBuzz();
-      triggerHaptic('error');
+      triggerHaptic('tower');
     }
 
-    const waitMs = opt.isCorrect ? 650 : 1450;
-    window.setTimeout(() => {
-      setMatch((prev) => resolveMathTurn(prev, opt.isCorrect));
-    }, waitMs);
-  };
+    if (remoteRoom) {
+      finalizeMultiplayerRoom(remoteRoom.code, won)
+        .then((finishedRoom) => {
+          if (finishedRoom && finishedRoom.status === 'finished') {
+            return recordVerifiedRoomScore(finishedRoom);
+          }
+          return undefined;
+        })
+        .catch(() => {});
+    }
 
-  const handleTapLocation = useCallback(
-    (locIdx: 0 | 1 | 2) => {
-      if (match.phase !== 'play' || selectedHandIdx === null) return;
-      const cardId = match.playerHand[selectedHandIdx];
+    onFinish(result);
+  }, [match, onFinish, remoteRoom]);
+
+  // ── PHASE 1: SELECT MATH TIER ──────────────────────────────────────────
+  const handleSelectTier = useCallback((tier: TaskTier) => {
+    sfx.playCardSnap();
+    triggerHaptic('tap');
+    // Pick a preferred weakness tag occasionally on exam tasks for real learning value
+    const weaknessKeys = Object.keys(profile.weaknessLog || {});
+    const preferredTag =
+      tier === 'exam' && weaknessKeys.length > 0 && rngRef.current() < 0.45
+        ? weaknessKeys[Math.floor(rngRef.current() * weaknessKeys.length)]
+        : undefined;
+    const task = generateTieredExamTask(tier, preferredTag, rngRef.current);
+    setCurrentTask(task);
+    setTaskFeedback(null);
+    setMatch((prev) => selectMathTier(prev, tier));
+  }, [profile.weaknessLog]);
+
+  // ── PHASE 2: ANSWER MATH TASK (NO TIMER STRESS!) ───────────────────────
+  const handleAnswerOption = useCallback(
+    (opt: MathTaskOption) => {
+      if (!currentTask || taskFeedback) return;
+      const correct = opt.isCorrect;
+      const tier = match.selectedTier ?? currentTask.tier ?? 'concept';
+      const energyGained = correct ? (tier === 'exam' ? 4 : 2) : 1;
+      const overdriveGained = correct && tier === 'exam' ? 1 : 0;
+
+      if (correct) {
+        sfx.playConvergenceChime();
+        triggerHaptic('crit');
+      } else {
+        sfx.playSingularBuzz();
+        triggerHaptic('error');
+      }
+
+      setTaskFeedback({
+        correct,
+        chosenId: opt.id,
+        energyGained,
+        overdriveGained,
+        diagnosticTag: currentTask.diagnosticTag ?? currentTask.topicBadge,
+      });
+
+      // Auto-advance smoothly if correct; if wrong, let player read the explanation and tap "Weiter"
+      if (correct) {
+        window.setTimeout(() => {
+          setMatch((prev) => resolveMathChallenge(prev, currentTask, true));
+          setCurrentTask(null);
+          setTaskFeedback(null);
+        }, 850);
+      }
+    },
+    [currentTask, match.selectedTier, taskFeedback],
+  );
+
+  const handleContinueAfterWrongMath = useCallback(() => {
+    if (!currentTask) return;
+    sfx.playCardSnap();
+    setMatch((prev) => resolveMathChallenge(prev, currentTask, false));
+    setCurrentTask(null);
+    setTaskFeedback(null);
+  }, [currentTask]);
+
+  // ── PHASE 3: PLAY CARDS & OVERDRIVE ONTO 3 LANES ───────────────────────
+  const handleSelectHandCard = useCallback(
+    (idx: number) => {
+      if (match.phase !== 'play' || resolvingLane !== null) return;
+      const cardId = match.playerHand[idx];
       const def = SNAP_CARDS[cardId];
-      if (!def || match.energy < def.cost) return;
-      if (match.locations[locIdx].playerCards.length >= 4) return;
+      if (!def || def.cost > match.energy) {
+        sfx.playSingularBuzz();
+        return;
+      }
+      sfx.playCardSnap();
+      triggerHaptic('tap');
+      setOverdriveMode(false);
+      setSelectedHandIdx((prev) => (prev === idx ? null : idx));
+    },
+    [match.energy, match.phase, match.playerHand, resolvingLane],
+  );
 
-      const lvl = getCardLevel(profile, cardId);
+  const handleToggleOverdriveMode = useCallback(() => {
+    if (match.phase !== 'play' || match.overdriveTokens <= 0 || resolvingLane !== null) return;
+    sfx.playCardSnap();
+    triggerHaptic('tap');
+    setSelectedHandIdx(null);
+    setOverdriveMode((prev) => !prev);
+  }, [match.overdriveTokens, match.phase, resolvingLane]);
+
+  const handleTapLane = useCallback(
+    (laneIdx: LaneIndex) => {
+      if (match.phase !== 'play' || resolvingLane !== null) return;
+
+      // Mode A: Overdrive buff on friendly unit
+      if (overdriveMode) {
+        const unit = match.lanes[laneIdx].playerUnit;
+        if (!unit || unit.overdriven) return;
+        sfx.playMatrixLock();
+        triggerHaptic('crit');
+        setMatch((prev) => applyOverdriveToLane(prev, laneIdx));
+        setOverdriveMode(false);
+
+        if (remoteRoom) {
+          broadcastRoomAction(remoteRoom.code, {
+            kind: 'card',
+            cardId: `l${laneIdx}:${unit.cardId}:1`,
+            cardLevel: unit.level,
+            lane: laneIdx === 0 ? 'left' : 'right',
+            multiplier: 1,
+            isSuperCrit: true,
+          }).catch(() => {});
+        }
+        return;
+      }
+
+      // Mode B: Play selected card onto lane
+      if (selectedHandIdx === null) return;
+      const cardId = match.playerHand[selectedHandIdx];
+      if (!cardId || !canPlayCardOnLane(match, cardId, laneIdx)) {
+        sfx.playSingularBuzz();
+        return;
+      }
+
+      const level = getCardLevel(profile, cardId);
       sfx.playMatrixLock();
       triggerHaptic('tap');
 
-      setMatch((prev) => playPlayerCardToLocation(prev, selectedHandIdx, locIdx, lvl));
+      setMatch((prev) => playPlayerCardOnLane(prev, selectedHandIdx, laneIdx, level));
       setSelectedHandIdx(null);
 
-      if (liveRoom) {
-        broadcastRoomAction(liveRoom.code, {
+      if (remoteRoom) {
+        broadcastRoomAction(remoteRoom.code, {
           kind: 'card',
-          cardId: `loc${locIdx}:${cardId}`,
-          cardLevel: lvl,
-          lane: locIdx === 2 ? 'right' : 'left',
+          cardId: `l${laneIdx}:${cardId}:0`,
+          cardLevel: level,
+          lane: laneIdx === 0 ? 'left' : 'right',
           multiplier: 1,
-          isSuperCrit: match.roundMathSolved,
+          isSuperCrit: false,
         }).catch(() => {});
       }
     },
-    [match, selectedHandIdx, profile, liveRoom],
+    [match, overdriveMode, profile, remoteRoom, resolvingLane, selectedHandIdx],
   );
 
-  const handleEndTurn = () => {
-    if (match.phase !== 'play') return;
-    sfx.playCardSnap();
-    triggerHaptic('crit');
+  // ── PHASE 4: SEQUENTIAL LANE COMBAT RESOLUTION (LINKS -> MITTE -> RECHTS) ─
+  const handleStartCombat = useCallback(() => {
+    if (match.phase !== 'play' || resolvingLane !== null) return;
     setSelectedHandIdx(null);
-    setMatch((prev) =>
-      endSnapTurn(prev, {
-        isLivePvp: Boolean(liveRoom),
-        aiLevel: Math.max(1, Math.min(3, Math.floor(profile.level / 2) + 1)),
-        rng: rngRef.current,
-      }),
+    setOverdriveMode(false);
+
+    const nextState = resolveCombatRound(match, {
+      isLivePvp: Boolean(remoteRoom),
+      aiLevel: Math.max(1, Math.min(3, Math.floor(profile.level / 2) + 1)),
+      rng: rngRef.current,
+    });
+    const events = nextState.lastCombatEvents;
+
+    if (events.length === 0) {
+      sfx.playCardSnap();
+      setMatch(nextState);
+      return;
+    }
+
+    // Group events by lane in strict Links (0) -> Mitte (1) -> Rechts (2) order
+    const activeLanes = LANE_INDICES.filter((l) =>
+      events.some((ev) => ev.lane === l),
     );
-  };
 
-  const handleDoubleStakes = () => {
-    if (match.doubled || match.phase === 'finished') return;
-    sfx.playLevelUp();
-    triggerHaptic('tower');
-    setMatch((prev) => toggleDoubleStakes(prev));
-  };
+    const stepDelayMs = 460;
+    activeLanes.forEach((laneIdx, stepIdx) => {
+      window.setTimeout(() => {
+        setResolvingLane(laneIdx);
+        const laneEvs = events.filter((ev) => ev.lane === laneIdx);
+        const primary = laneEvs[laneEvs.length - 1] ?? laneEvs[0];
+        const summary = laneEvs
+          .map((e: LaneCombatEvent) => {
+            if (e.kind === 'tower_hit') return `-${e.amount} Turm`;
+            if (e.kind === 'breakthrough') return `Durchbruch -${e.amount}`;
+            if (e.kind === 'shield_break') return 'Schild blockt!';
+            if (e.kind === 'unit_destroyed') return 'K.O.!';
+            return `-${e.amount} DMG`;
+          })
+          .slice(0, 2)
+          .join(' · ');
 
-  const selectedCardId = selectedHandIdx !== null ? match.playerHand[selectedHandIdx] : null;
-  const selectedCardDef = selectedCardId ? SNAP_CARDS[selectedCardId] : null;
+        setLaneCallouts((prev) => ({ ...prev, [laneIdx]: summary }));
+
+        if (laneEvs.some((e) => e.kind === 'tower_hit' || e.kind === 'breakthrough')) {
+          sfx.playCritImpact();
+          triggerHaptic('tower');
+          setTowerHitSide(primary.actor === 'player' ? 'enemy' : 'player');
+          window.setTimeout(() => setTowerHitSide(null), 320);
+        } else if (laneEvs.some((e) => e.kind === 'shield_break')) {
+          sfx.playMatrixLock();
+          triggerHaptic('tap');
+        } else {
+          sfx.playCritImpact();
+          triggerHaptic('crit');
+        }
+      }, stepIdx * stepDelayMs);
+    });
+
+    window.setTimeout(() => {
+      setResolvingLane(null);
+      setLaneCallouts({});
+      setMatch(nextState);
+    }, activeLanes.length * stepDelayMs + 340);
+  }, [match, remoteRoom, resolvingLane]);
+
+  const selectedCardDef = useMemo(() => {
+    if (selectedHandIdx === null) return null;
+    const id = match.playerHand[selectedHandIdx];
+    return id ? SNAP_CARDS[id] : null;
+  }, [match.playerHand, selectedHandIdx]);
+
+  const enemyHpPct = Math.max(0, Math.round((match.enemyTowerHp / match.maxTowerHp) * 100));
+  const playerHpPct = Math.max(0, Math.round((match.playerTowerHp / match.maxTowerHp) * 100));
 
   return (
-    <div className="app-canvas mx-auto flex h-[100dvh] w-full max-w-[460px] flex-col overflow-hidden shadow-2xl">
-      {/* ── 1. ULTRA-CLEAN TOP BAR ──────────────────────────────── */}
-      <header className="flex h-13 shrink-0 items-center justify-between border-b-2 border-[#E2E8F0] bg-white px-3">
-        <button
-          type="button"
-          onClick={onExit}
-          className="btn-3d btn-3d-white flex h-9 w-9 items-center justify-center rounded-xl text-[#475569]"
-          aria-label="Zurück"
-        >
-          <ArrowLeft className="h-4.5 w-4.5" />
-        </button>
+    <div className="app-canvas flex h-[100dvh] w-full justify-center overflow-hidden">
+      <div className="relative flex h-full w-full max-w-[440px] flex-col justify-between px-2.5 pb-2 pt-2">
+        {/* ── TOP HUD + ENEMY BASE TOWER (20 HP) ───────────────────────── */}
+        <header className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onExit}
+              className="btn-3d btn-3d-white flex h-9 w-9 items-center justify-center rounded-xl"
+              aria-label="Zurück zum Menü"
+            >
+              <ArrowLeft className="h-4 w-4 text-[#334155]" />
+            </button>
 
-        <div className="flex items-center gap-2">
-          <span className="rounded-xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 font-display text-xs font-extrabold text-[#0F172A]">
-            Runde {match.round} / {match.maxRounds}
-          </span>
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1 font-display text-xs font-extrabold text-[#0F172A] shadow-xs">
+                Runde {match.round}
+              </span>
+              {remoteRoom && (
+                <span className="rounded-xl bg-[#DCFCE7] px-2 py-1 font-mono text-[10px] font-extrabold text-[#15803D]">
+                  LIVE · {remoteRoom.code}
+                </span>
+              )}
+              {match.mathStreak >= 2 && (
+                <span className="flex items-center gap-0.5 rounded-xl bg-[#FEF3C7] px-2 py-1 font-display text-[11px] font-extrabold text-[#B45309]">
+                  <Flame className="h-3.5 w-3.5 fill-current" />
+                  {match.mathStreak}
+                </span>
+              )}
+            </div>
 
-          {/* MARVEL SNAP STYLE "DOPPELT!" STAKES CUBE */}
-          <button
-            type="button"
-            disabled={match.doubled || match.phase === 'finished'}
-            onClick={handleDoubleStakes}
-            className={`btn-3d rounded-xl px-3 py-1 font-display text-xs font-extrabold uppercase tracking-wide ${
-              match.doubled ? 'btn-3d-violet' : 'btn-3d-amber'
-            }`}
-          >
-            {match.doubled ? '×2 Aktiv' : 'Doppelt!'}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {match.mathStreak >= 2 && (
-            <span className="flex items-center gap-0.5 rounded-xl bg-[#FEF3C7] px-2 py-1 font-display text-xs font-extrabold text-[#D97706]">
-              <Flame className="h-3.5 w-3.5 fill-[#FF9600] text-[#FF9600]" />
-              {match.mathStreak}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onToggleAudio}
-            className="btn-3d btn-3d-white flex h-9 w-9 items-center justify-center rounded-xl text-[#475569]"
-            aria-label="Ton"
-          >
-            {audioOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[#94A3B8]" />}
-          </button>
-        </div>
-      </header>
-
-      {/* ── 2. CENTER: 3 MARVEL-SNAP ARENA LOCATIONS ───────────── */}
-      <main className="relative flex min-h-0 flex-1 flex-col justify-center gap-2 px-2.5 py-2.5">
-        {liveRoom && (
-          <div className="mx-auto rounded-full bg-[#E0F2FE] px-3 py-0.5 font-display text-[11px] font-extrabold text-[#0369A1]">
-            Live 1v1 · Raum {liveRoom.code}
+            <button
+              type="button"
+              onClick={onToggleAudio}
+              className="btn-3d btn-3d-white flex h-9 w-9 items-center justify-center rounded-xl"
+              aria-label="Ton umschalten"
+            >
+              {audioOn ? (
+                <Volume2 className="h-4 w-4 text-[#1CB0F6]" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-[#94A3B8]" />
+              )}
+            </button>
           </div>
-        )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-3 gap-2">
-          {match.locations.map((loc, idx) => {
-            const locIdx = idx as 0 | 1 | 2;
-            const sc = scores[locIdx];
-            const accent = LOCATION_ACCENT[loc.def.accent] ?? LOCATION_ACCENT.blue;
-            const canDropHere =
+          {/* Enemy Base Tower HP Bar */}
+          <motion.div
+            animate={towerHitSide === 'enemy' ? { x: [-5, 5, -3, 3, 0] } : { x: 0 }}
+            transition={{ duration: 0.28 }}
+            className="app-surface flex items-center gap-2.5 rounded-2xl border-2 border-[#FECACA] bg-gradient-to-r from-[#FFF1F2] to-white px-3 py-1.5"
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#EF4444] text-white shadow-xs">
+              <Shield className="h-4 w-4" />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center justify-between text-[11px] font-extrabold">
+                <span className="font-display text-[#991B1B]">
+                  {remoteRoom ? remoteRoom.guestName || remoteRoom.hostName || 'Gegner-Turm' : 'Gegner-Turm'}
+                </span>
+                <span className="font-mono text-[#DC2626]">
+                  {match.enemyTowerHp} / {match.maxTowerHp} HP
+                </span>
+              </div>
+              <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-[#FEE2E2]">
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-[#EF4444] to-[#F97316]"
+                  animate={{ width: `${enemyHpPct}%` }}
+                  transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                />
+              </div>
+            </div>
+          </motion.div>
+        </header>
+
+        {/* ── CENTER: 3-LANE CLASH BATTLEFIELD (LINKS | MITTE | RECHTS) ── */}
+        <main className="my-1.5 grid flex-1 grid-cols-3 gap-1.5">
+          {match.lanes.map((lane) => {
+            const laneIdx = lane.index;
+            const isResolving = resolvingLane === laneIdx;
+            const selectedCardId = selectedHandIdx !== null ? match.playerHand[selectedHandIdx] : null;
+            const canDropCard =
               match.phase === 'play' &&
-              selectedHandIdx !== null &&
-              loc.playerCards.length < 4;
+              selectedCardId !== null &&
+              canPlayCardOnLane(match, selectedCardId, laneIdx);
+            const canOverdrive =
+              match.phase === 'play' &&
+              overdriveMode &&
+              lane.playerUnit !== null &&
+              !lane.playerUnit.overdriven;
+            const callout = laneCallouts[laneIdx];
 
             return (
-              <motion.div
-                key={loc.def.id}
-                onClick={() => canDropHere && handleTapLocation(locIdx)}
-                animate={{
-                  scale: canDropHere ? 1.02 : 1,
-                }}
-                className={`flex min-h-0 flex-col justify-between rounded-2xl border-2 bg-white p-1.5 transition-all ${
-                  canDropHere
-                    ? 'cursor-pointer border-[#58CC02] ring-3 ring-[#58CC02]/30 shadow-lg'
-                    : sc.leader === 'player'
-                      ? 'border-[#1CB0F6] shadow-[0_4px_0_#BAE6FD]'
-                      : sc.leader === 'enemy'
-                        ? 'border-[#FCA5A5] shadow-[0_4px_0_#FECACA]'
-                        : 'border-[#E2E8F0] shadow-[0_4px_0_#CBD5E1]'
+              <div
+                key={laneIdx}
+                onClick={() => handleTapLane(laneIdx)}
+                className={`relative flex flex-col justify-between rounded-2xl border-2 px-1.5 py-2 transition-all ${
+                  isResolving
+                    ? 'border-[#F59E0B] bg-[#FFFBEB] shadow-md ring-2 ring-[#FCD34D]'
+                    : canDropCard
+                      ? 'cursor-pointer border-[#1CB0F6] bg-[#F0F9FF] ring-2 ring-[#7DD3FC]'
+                      : canOverdrive
+                        ? 'cursor-pointer border-[#A855F7] bg-[#FAF5FF] ring-2 ring-[#D8B4FE]'
+                        : 'border-[#DCE5F2] bg-white/85'
                 }`}
               >
-                {/* TOP: Enemy Cards Grid (2×2) */}
-                <div className="grid min-h-[112px] grid-cols-2 content-start gap-1">
-                  {loc.enemyCards.map((placed) => {
-                    const ev = sc.enemyCardEvals.find((e) => e.instanceId === placed.instanceId);
-                    return (
+                {/* Lane Label */}
+                <div className="text-center">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider ${
+                      isResolving
+                        ? 'bg-[#F59E0B] text-white'
+                        : 'bg-[#F1F5F9] text-[#64748B]'
+                    }`}
+                  >
+                    {lane.name}
+                  </span>
+                </div>
+
+                {/* Enemy Unit Slot */}
+                <div className="mt-1 flex min-h-[80px] items-center justify-center">
+                  <AnimatePresence mode="popLayout">
+                    {lane.enemyUnit ? (
                       <SnapCard
-                        key={placed.instanceId}
-                        cardId={placed.cardId}
-                        level={placed.level}
-                        effectivePower={ev?.effectivePower}
-                        size="mini"
+                        key={lane.enemyUnit.instanceId}
+                        cardId={lane.enemyUnit.cardId}
+                        unit={lane.enemyUnit}
+                        size="lane"
                         owner="enemy"
+                        isAttacking={isResolving}
                       />
-                    );
-                  })}
+                    ) : (
+                      <div className="flex h-[74px] w-full items-center justify-center rounded-2xl border-2 border-dashed border-[#F1D5D5] bg-[#FFF7F7]/60 font-mono text-[9px] font-bold text-[#CBD5E1]">
+                        FREI
+                      </div>
+                    )}
+                  </AnimatePresence>
                 </div>
 
-                {/* MIDDLE: Location Title, Rule & Tug-of-War Power Pill */}
-                <div className={`my-1 rounded-xl border px-1.5 py-1.5 text-center ${accent.border} ${accent.bg}`}>
-                  {/* Enemy Power */}
-                  <div className="flex items-center justify-between px-1">
-                    <span
-                      className={`rounded-md px-1.5 py-0.2 font-display text-xs font-extrabold ${
-                        sc.leader === 'enemy'
-                          ? 'bg-[#FF4B4B] text-white'
-                          : 'bg-white text-[#64748B]'
-                      }`}
-                    >
-                      {sc.enemyPower}
-                    </span>
-                    <span className="font-mono text-[9px] font-extrabold text-[#94A3B8]">VS</span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.2 font-display text-xs font-extrabold ${
-                        sc.leader === 'player'
-                          ? 'bg-[#58CC02] text-white'
-                          : 'bg-white text-[#0F172A]'
-                      }`}
-                    >
-                      {sc.playerPower}
-                    </span>
-                  </div>
-
-                  <div className="mt-1 truncate font-display text-[11px] font-extrabold text-[#0F172A]">
-                    {loc.def.name}
-                  </div>
-                  <div className={`mt-0.5 truncate rounded-md px-1 py-0.2 font-mono text-[9px] font-extrabold ${accent.pill}`}>
-                    {loc.def.shortRule}
-                  </div>
+                {/* Center Clash Line / Callout */}
+                <div className="relative my-1 flex h-6 items-center justify-center">
+                  <div className="h-[1.5px] w-full bg-[#E2E8F0]" />
+                  <AnimatePresence mode="wait">
+                    {callout ? (
+                      <motion.span
+                        key={callout}
+                        initial={{ scale: 0.6, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.7, opacity: 0 }}
+                        className="absolute rounded-full bg-[#0F172A] px-2 py-0.5 font-display text-[9px] font-extrabold text-white shadow"
+                      >
+                        {callout}
+                      </motion.span>
+                    ) : (
+                      <span className="absolute flex h-5 w-5 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#94A3B8]">
+                        <Swords className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </AnimatePresence>
                 </div>
 
-                {/* BOTTOM: Player Cards Grid (2×2) or Drop Cue */}
-                <div className="relative grid min-h-[112px] grid-cols-2 content-end gap-1">
-                  {loc.playerCards.map((placed) => {
-                    const ev = sc.playerCardEvals.find((e) => e.instanceId === placed.instanceId);
-                    return (
+                {/* Player Unit Slot */}
+                <div className="flex min-h-[80px] items-center justify-center">
+                  <AnimatePresence mode="popLayout">
+                    {lane.playerUnit ? (
                       <SnapCard
-                        key={placed.instanceId}
-                        cardId={placed.cardId}
-                        level={placed.level}
-                        effectivePower={ev?.effectivePower}
-                        size="mini"
+                        key={lane.playerUnit.instanceId}
+                        cardId={lane.playerUnit.cardId}
+                        unit={lane.playerUnit}
+                        size="lane"
                         owner="player"
+                        highlightOverdrive={canOverdrive}
+                        isAttacking={isResolving}
                       />
-                    );
-                  })}
-                  {canDropHere && (
-                    <div className="col-span-2 flex items-center justify-center rounded-xl border-2 border-dashed border-[#58CC02] bg-[#F0FDF4] py-1 font-display text-[10px] font-extrabold text-[#15803D]">
-                      Hier legen
-                    </div>
-                  )}
+                    ) : (
+                      <div
+                        className={`flex h-[74px] w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed font-display text-[10px] font-extrabold transition ${
+                          canDropCard
+                            ? 'border-[#1CB0F6] bg-[#E0F2FE]/80 text-[#0284C7]'
+                            : 'border-[#DCE5F2] bg-[#F8FAFC] text-[#CBD5E1]'
+                        }`}
+                      >
+                        {canDropCard ? 'HIER SPIELEN' : 'DEIN SLOT'}
+                      </div>
+                    )}
+                  </AnimatePresence>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
-        </div>
-      </main>
+        </main>
 
-      {/* ── 3. SEAMLESS TACTILE BOTTOM DOCK (PHASE 1: MATH | PHASE 2: PLAY) ── */}
-      <footer className="shrink-0 border-t-2 border-[#E2E8F0] bg-white px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-8px_24px_rgba(15,23,42,0.06)]">
-        <AnimatePresence mode="wait">
-          {/* PHASE 1: DUOLINGO / BRILLIANT INLINE MATH ENERGY TURN */}
-          {match.phase === 'math' && currentTask && (
-            <motion.div
-              key={`math_r${match.round}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-              className="space-y-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 font-display text-xs font-extrabold text-[#0F172A]">
-                  <Zap className="h-4 w-4 fill-[#9333EA] text-[#9333EA]" />
-                  <span>Energie-Aufgabe · Runde {match.round}</span>
+        {/* ── PLAYER BASE TOWER (20 HP) ────────────────────────────────── */}
+        <motion.div
+          animate={towerHitSide === 'player' ? { x: [-5, 5, -3, 3, 0] } : { x: 0 }}
+          transition={{ duration: 0.28 }}
+          className="app-surface mb-1.5 flex items-center gap-2.5 rounded-2xl border-2 border-[#BAE6FD] bg-gradient-to-r from-[#F0F9FF] to-white px-3 py-1.5"
+        >
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#1CB0F6] text-white shadow-xs">
+            <Shield className="h-4 w-4" />
+          </div>
+          <div className="flex-1">
+            <div className="flex items-center justify-between text-[11px] font-extrabold">
+              <span className="font-display text-[#0369A1]">Dein Basis-Turm</span>
+              <span className="font-mono text-[#0284C7]">
+                {match.playerTowerHp} / {match.maxTowerHp} HP
+              </span>
+            </div>
+            <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-[#E0F2FE]">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-[#1CB0F6] to-[#58CC02]"
+                animate={{ width: `${playerHpPct}%` }}
+                transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+              />
+            </div>
+          </div>
+        </motion.div>
+
+        {/* ── BOTTOM TACTICAL DOCK (CHOOSE TIER / MATH / PLAY HAND) ────── */}
+        <section className="app-surface rounded-3xl p-2.5">
+          {/* PHASE 1: CHOOSE MATH TIER */}
+          {match.phase === 'choose_tier' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="font-display text-xs font-extrabold text-[#0F172A]">
+                  Runde {match.round} · Mathe-Aufladung (ohne Zeitdruck)
                 </span>
-                <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-[#475569]">
-                  {currentTask.topicBadge}
+                <span className="font-mono text-[10px] font-bold text-[#64748B]">
+                  Energie: {match.energy}
                 </span>
               </div>
-
-              <p className="font-display text-sm font-bold leading-snug text-[#1E293B]">
-                {currentTask.prompt}
-              </p>
-
-              <div className="flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-base text-[#0F172A]">
-                <KaTeXMath latex={currentTask.formulaLatex} />
-              </div>
-
               <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTier('concept')}
+                  className="btn-3d btn-3d-blue flex flex-col items-start rounded-2xl p-3 text-left"
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <Lightbulb className="h-4 w-4 text-white" />
+                    <span className="rounded-full bg-white/25 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                      +2 Energie
+                    </span>
+                  </div>
+                  <div className="mt-1.5 font-display text-sm font-extrabold text-white">
+                    Konzept-Check
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-white/90">
+                    Intuition & Voraussetzungen
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTier('exam')}
+                  className="btn-3d btn-3d-violet flex flex-col items-start rounded-2xl p-3 text-left"
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <GraduationCap className="h-4 w-4 text-white" />
+                    <span className="rounded-full bg-white/25 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                      +4 E · +1 OD
+                    </span>
+                  </div>
+                  <div className="mt-1.5 font-display text-sm font-extrabold text-white">
+                    Klausur-Aufgabe
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-white/90">
+                    Rechnen + Overdrive-Token
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* PHASE 2: CALM KATEX MATH CHALLENGE */}
+          {match.phase === 'math' && currentTask && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[9.5px] font-extrabold uppercase text-white ${
+                    currentTask.tier === 'exam' ? 'bg-[#9333EA]' : 'bg-[#1CB0F6]'
+                  }`}
+                >
+                  {currentTask.tier === 'exam' ? 'Klausur · +4E +1OD' : 'Konzept · +2E'}
+                </span>
+                <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-[#475569]">
+                  {currentTask.diagnosticTag ?? currentTask.topicBadge}
+                </span>
+              </div>
+
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-center">
+                <p className="font-display text-xs font-extrabold text-[#0F172A]">
+                  {currentTask.prompt}
+                </p>
+                <div className="mt-1 overflow-x-auto text-sm text-[#0F172A]">
+                  <KaTeXMath latex={currentTask.formulaLatex} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
                 {currentTask.options.map((opt) => {
-                  const answered = Boolean(answeredOptId);
-                  const picked = answeredOptId === opt.id;
-                  let cls = 'btn-3d-blue';
-                  if (answered) {
-                    if (opt.isCorrect) cls = 'btn-3d-green';
-                    else if (picked) cls = 'btn-3d-red';
-                    else cls = 'btn-3d-white opacity-45';
+                  const isChosen = taskFeedback?.chosenId === opt.id;
+                  let btnCls = 'btn-3d-white text-[#0F172A]';
+                  if (taskFeedback) {
+                    if (opt.isCorrect) btnCls = 'btn-3d-green text-white';
+                    else if (isChosen) btnCls = 'btn-3d-red text-white';
                   }
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={answered}
-                      onClick={() => handleAnswerMath(opt)}
-                      className={`btn-3d flex min-h-[46px] items-center justify-center rounded-2xl px-2 py-1.5 font-display text-sm font-extrabold ${cls}`}
+                      disabled={Boolean(taskFeedback)}
+                      onClick={() => handleAnswerOption(opt)}
+                      className={`btn-3d ${btnCls} flex min-h-[44px] items-center justify-center rounded-xl px-2 py-1.5 text-xs font-extrabold`}
                     >
                       <KaTeXMath latex={opt.latex} />
                     </button>
@@ -524,87 +769,99 @@ export const SnapBattle: React.FC<SnapBattleProps> = ({
                 })}
               </div>
 
-              {answeredOptId && (
-                <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-bold ${
-                    lastSolved
+              {taskFeedback && (
+                <div
+                  className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-bold ${
+                    taskFeedback.correct
                       ? 'bg-[#DCFCE7] text-[#15803D]'
                       : 'bg-[#FEE2E2] text-[#B91C1C]'
                   }`}
                 >
-                  {lastSolved ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <XCircle className="h-4 w-4 shrink-0" />
+                  <div className="flex-1">
+                    {taskFeedback.correct ? (
+                      <span>
+                        Richtig! +{taskFeedback.energyGained} Energie
+                        {taskFeedback.overdriveGained > 0 ? ' + 1 Overdrive!' : ''}
+                      </span>
+                    ) : (
+                      <span>
+                        +1 Basis-Energie · {currentTask.explanationText}
+                      </span>
+                    )}
+                  </div>
+                  {!taskFeedback.correct && (
+                    <button
+                      type="button"
+                      onClick={handleContinueAfterWrongMath}
+                      className="btn-3d btn-3d-blue shrink-0 rounded-xl px-3 py-1.5 font-display text-[11px] font-extrabold"
+                    >
+                      Weiter
+                    </button>
                   )}
-                  <span className="truncate">
-                    {lastSolved
-                      ? 'Volle Energie + Boost aktiv!'
-                      : currentTask.explanationText}
-                  </span>
-                </motion.div>
+                </div>
               )}
-            </motion.div>
+            </div>
           )}
 
-          {/* PHASE 2: MARVEL SNAP CARD PLACEMENT TURN */}
+          {/* PHASE 3: TACTICAL CARD PHASE (ENERGY, OVERDRIVE, 4-CARD HAND, FIGHT!) */}
           {match.phase === 'play' && (
-            <motion.div
-              key={`play_r${match.round}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-              className="space-y-2"
-            >
-              {/* Energy Orbs + End Turn Button */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 rounded-2xl border-2 border-[#E9D5FF] bg-[#FAF5FF] px-3 py-1.5">
-                  <Zap className="h-4 w-4 fill-[#9333EA] text-[#9333EA]" />
-                  <span className="font-display text-sm font-extrabold text-[#6B21A8]">
-                    {match.energy} / {match.maxEnergy}
+            <div className="space-y-2">
+              {/* Control Bar */}
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1 rounded-xl bg-[#FAF5FF] border border-[#E9D5FF] px-2.5 py-1 font-display text-xs font-extrabold text-[#7E22CE]">
+                    <Zap className="h-3.5 w-3.5 fill-current" />
+                    {match.energy}
                   </span>
-                  <div className="ml-1 flex gap-1">
-                    {Array.from({ length: match.maxEnergy }).map((_, i) => (
-                      <span
-                        key={i}
-                        className={`h-2.5 w-2.5 rounded-full transition-colors ${
-                          i < match.energy ? 'bg-[#9333EA]' : 'bg-[#E9D5FF]'
-                        }`}
-                      />
-                    ))}
-                  </div>
+
+                  <button
+                    type="button"
+                    disabled={match.overdriveTokens <= 0 || resolvingLane !== null}
+                    onClick={handleToggleOverdriveMode}
+                    className={`flex items-center gap-1 rounded-xl border-2 px-2.5 py-1 font-display text-[11px] font-extrabold transition ${
+                      overdriveMode
+                        ? 'border-[#9333EA] bg-[#9333EA] text-white shadow-sm'
+                        : match.overdriveTokens > 0
+                          ? 'border-[#D8B4FE] bg-[#FAF5FF] text-[#7E22CE]'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8] opacity-60'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Overdrive ×{match.overdriveTokens}
+                  </button>
                 </div>
 
                 <button
                   type="button"
-                  id="btn-end-snap-turn"
-                  onClick={handleEndTurn}
-                  className="btn-3d btn-3d-green rounded-2xl px-5 py-2 font-display text-sm font-extrabold uppercase tracking-wide"
+                  disabled={resolvingLane !== null}
+                  onClick={handleStartCombat}
+                  className="btn-3d btn-3d-green flex items-center gap-1.5 rounded-xl px-4 py-1.5 font-display text-xs font-extrabold disabled:opacity-60"
                 >
-                  {match.round >= match.maxRounds ? 'Showdown!' : 'Zug fertig'}
+                  <Swords className="h-3.5 w-3.5" />
+                  {resolvingLane !== null ? 'Kampf läuft...' : 'Kämpfen!'}
                 </button>
               </div>
 
-              {/* Concise Helper / Selected Card Ability Strip */}
-              <div className="rounded-xl bg-[#F8FAFC] px-3 py-1 text-center text-[11px] font-bold text-[#475569]">
-                {selectedCardDef ? (
-                  <span>
-                    <strong className="text-[#0F172A]">{selectedCardDef.name}:</strong>{' '}
-                    {selectedCardDef.abilityText} — tippe oben auf einen Ort!
-                  </span>
-                ) : (
-                  <span>Tippe auf eine Karte und lege sie auf einen der 3 Orte.</span>
-                )}
-              </div>
+              {/* Contextual Tactical Hint */}
+              {(selectedCardDef || overdriveMode) && (
+                <div className="rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] px-2.5 py-1 text-[10.5px] font-semibold text-[#0369A1]">
+                  {overdriveMode ? (
+                    <span>
+                      <strong>Overdrive aktiv:</strong> Tippe auf eine eigene Einheit (+2 ATK, Schild & Durchbruch).
+                    </span>
+                  ) : selectedCardDef ? (
+                    <span>
+                      <strong>{selectedCardDef.name}:</strong> {selectedCardDef.abilityText}
+                    </span>
+                  ) : null}
+                </div>
+              )}
 
-              {/* 4 Tactile Hand Cards */}
-              <div className="grid grid-cols-4 gap-2">
+              {/* 4-Card Hand */}
+              <div className="grid grid-cols-4 gap-1.5">
                 {match.playerHand.map((cardId, idx) => {
                   const def = SNAP_CARDS[cardId];
-                  const affordable = def ? match.energy >= def.cost : false;
+                  const affordable = def ? def.cost <= match.energy : false;
                   return (
                     <SnapCard
                       key={`${cardId}_${idx}`}
@@ -612,99 +869,231 @@ export const SnapBattle: React.FC<SnapBattleProps> = ({
                       level={getCardLevel(profile, cardId)}
                       size="hand"
                       selected={selectedHandIdx === idx}
-                      disabled={!affordable}
-                      onClick={() => {
-                        sfx.playCardHover();
-                        setSelectedHandIdx((cur) => (cur === idx ? null : idx));
-                      }}
+                      disabled={!affordable || resolvingLane !== null}
+                      onClick={() => handleSelectHandCard(idx)}
                     />
                   );
                 })}
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* ── POST-MATCH MODAL WITH KLAUSUR-DEBRIEF (RECHENWEGE) ───────── */}
+        <AnimatePresence>
+          {match.phase === 'finished' && finalResult && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-3 backdrop-blur-xs"
+            >
+              <motion.div
+                initial={{ scale: 0.9, y: 20 }}
+                animate={{ scale: 1, y: 0 }}
+                className="app-surface flex max-h-[88dvh] w-full max-w-[390px] flex-col overflow-hidden rounded-3xl p-4"
+              >
+                {/* Header */}
+                <div className="text-center">
+                  <div
+                    className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow ${
+                      finalResult.won ? 'bg-[#58CC02]' : 'bg-[#EF4444]'
+                    }`}
+                  >
+                    <Trophy className="h-6 w-6" />
+                  </div>
+                  <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0F172A]">
+                    {finalResult.won ? 'SIEG!' : 'NIEDERLAGE'}
+                  </h2>
+                  <p className="text-xs font-semibold text-[#64748B]">
+                    Turm-HP: Du {match.playerTowerHp} vs. Gegner {match.enemyTowerHp}
+                  </p>
+                </div>
+
+                {/* Modal Tab Switch: Ergebnis | Rechenwege */}
+                <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F1F5F9] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setEndTab('summary')}
+                    className={`rounded-xl py-1.5 font-display text-xs font-extrabold transition ${
+                      endTab === 'summary'
+                        ? 'bg-white text-[#0F172A] shadow-xs'
+                        : 'text-[#64748B]'
+                    }`}
+                  >
+                    Ergebnis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEndTab('debrief')}
+                    className={`flex items-center justify-center gap-1 rounded-xl py-1.5 font-display text-xs font-extrabold transition ${
+                      endTab === 'debrief'
+                        ? 'bg-white text-[#7E22CE] shadow-xs'
+                        : 'text-[#64748B]'
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Rechenwege ({match.mathLog.length})
+                  </button>
+                </div>
+
+                {/* Tab Content */}
+                <div className="mt-3 flex-1 overflow-y-auto pr-0.5">
+                  {endTab === 'summary' ? (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFBEB] p-2.5">
+                          <Coins className="mx-auto h-4 w-4 text-[#D97706]" />
+                          <div className="mt-1 font-display text-sm font-extrabold text-[#0F172A]">
+                            +{finalResult.goldEarned}
+                          </div>
+                          <div className="text-[10px] font-bold text-[#64748B]">Gold</div>
+                        </div>
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-[#F0F9FF] p-2.5">
+                          <Trophy className="mx-auto h-4 w-4 text-[#0284C7]" />
+                          <div className="mt-1 font-display text-sm font-extrabold text-[#0F172A]">
+                            {finalResult.trophiesDelta > 0
+                              ? `+${finalResult.trophiesDelta}`
+                              : finalResult.trophiesDelta}
+                          </div>
+                          <div className="text-[10px] font-bold text-[#64748B]">Trophäen</div>
+                        </div>
+                        <div className="rounded-2xl border border-[#E2E8F0] bg-[#F0FDF4] p-2.5">
+                          <CheckCircle2 className="mx-auto h-4 w-4 text-[#16A34A]" />
+                          <div className="mt-1 font-display text-sm font-extrabold text-[#0F172A]">
+                            {finalResult.mathSolved}/{finalResult.mathTotal}
+                          </div>
+                          <div className="text-[10px] font-bold text-[#64748B]">Mathe</div>
+                        </div>
+                      </div>
+
+                      {finalResult.vaultReward && (
+                        <div className="flex items-center justify-center gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
+                          <RewardCapsuleSvg tier={finalResult.vaultReward} className="h-10 w-10" />
+                          <div className="text-left">
+                            <div className="font-display text-xs font-extrabold text-[#92400E]">
+                              Neue Duell-Kapsel erhalten!
+                            </div>
+                            <div className="text-[10.5px] font-semibold text-[#B45309]">
+                              Öffne sie im Hauptmenü für Gold & Karten.
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {finalResult.missedDiagnosticTags.length > 0 && (
+                        <div className="rounded-2xl border border-[#FECACA] bg-[#FFF1F2] p-2.5 text-left">
+                          <div className="font-display text-xs font-extrabold text-[#991B1B]">
+                            Schwachstellen erkannt
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-semibold text-[#B91C1C]">
+                            Gespeichert für den Drill im „Lernen“-Tab:{' '}
+                            {Array.from(new Set(finalResult.missedDiagnosticTags)).join(', ')}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {match.mathLog.length === 0 ? (
+                        <p className="py-4 text-center text-xs font-semibold text-[#64748B]">
+                          Keine Aufgaben in diesem Match protokolliert.
+                        </p>
+                      ) : (
+                        match.mathLog.map((entry) => {
+                          const isOpen = expandedLogId === entry.id;
+                          return (
+                            <div
+                              key={entry.id}
+                              className={`rounded-2xl border p-2.5 ${
+                                entry.solved
+                                  ? 'border-[#BBF7D0] bg-[#F0FDF4]'
+                                  : 'border-[#FECACA] bg-[#FFF1F2]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedLogId((prev) => (prev === entry.id ? null : entry.id))
+                                }
+                                className="flex w-full items-center justify-between gap-2 text-left"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {entry.solved ? (
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" />
+                                  ) : (
+                                    <XCircle className="h-4 w-4 shrink-0 text-[#DC2626]" />
+                                  )}
+                                  <div className="truncate">
+                                    <div className="truncate font-display text-xs font-extrabold text-[#0F172A]">
+                                      R{entry.round} · {entry.diagnosticTag}
+                                    </div>
+                                    <div className="truncate text-[10.5px] font-semibold text-[#475569]">
+                                      {entry.prompt}
+                                    </div>
+                                  </div>
+                                </div>
+                                {isOpen ? (
+                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#64748B]" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" />
+                                )}
+                              </button>
+
+                              {isOpen && (
+                                <div className="mt-2 space-y-1.5 border-t border-black/10 pt-2">
+                                  <div className="overflow-x-auto rounded-xl bg-white px-2.5 py-1.5 text-center text-xs">
+                                    <KaTeXMath latex={entry.formulaLatex} />
+                                  </div>
+                                  <div className="space-y-1">
+                                    {entry.solutionSteps.map((step, i) => (
+                                      <div
+                                        key={i}
+                                        className="overflow-x-auto rounded-lg bg-white/80 px-2 py-1 text-[11px] text-[#0F172A]"
+                                      >
+                                        <span className="mr-1.5 font-mono text-[10px] font-extrabold text-[#7E22CE]">
+                                          {i + 1}.
+                                        </span>
+                                        <KaTeXMath latex={step} />
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <p className="text-[10.5px] font-semibold text-[#475569]">
+                                    {entry.explanationText}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={onExit}
+                    className="btn-3d btn-3d-white rounded-2xl py-2.5 font-display text-xs font-extrabold text-[#334155]"
+                  >
+                    Menü
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPlayAgain}
+                    className="btn-3d btn-3d-green flex items-center justify-center gap-1.5 rounded-2xl py-2.5 font-display text-xs font-extrabold"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Nochmal
+                  </button>
+                </div>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
-      </footer>
-
-      {/* ── 4. CLEAN END-OF-MATCH CELEBRATION OVERLAY ──────────── */}
-      <AnimatePresence>
-        {finalResult && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.85, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-              className="app-surface relative w-full max-w-[360px] overflow-hidden rounded-3xl p-5 text-center"
-            >
-              <div
-                className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
-                  finalResult.won
-                    ? 'bg-[#DCFCE7] text-[#16A34A]'
-                    : finalResult.draw
-                      ? 'bg-[#FEF3C7] text-[#D97706]'
-                      : 'bg-[#FEE2E2] text-[#DC2626]'
-                }`}
-              >
-                <Trophy className="h-9 w-9" />
-              </div>
-
-              <h2 className="mt-3 font-display text-3xl font-extrabold text-[#0F172A]">
-                {finalResult.won ? 'Sieg!' : finalResult.draw ? 'Unentschieden' : 'Knapp verloren'}
-              </h2>
-              <p className="mt-0.5 text-xs font-bold text-[#64748B]">
-                {finalResult.locationsWon} von 3 Orten gewonnen · {finalResult.mathSolved}/{finalResult.mathTotal} Mathe richtig
-              </p>
-
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border-2 border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                <div className="flex flex-col items-center justify-center">
-                  <span className="flex items-center gap-1 font-display text-lg font-extrabold text-[#D97706]">
-                    <Coins className="h-4 w-4" /> +{finalResult.goldEarned}
-                  </span>
-                  <span className="text-[10px] font-bold text-[#64748B]">Gold</span>
-                </div>
-
-                <div className="flex flex-col items-center justify-center">
-                  <span className="flex items-center gap-1 font-display text-lg font-extrabold text-[#0284C7]">
-                    <Trophy className="h-4 w-4" />{' '}
-                    {finalResult.trophiesDelta >= 0 ? `+${finalResult.trophiesDelta}` : finalResult.trophiesDelta}
-                  </span>
-                  <span className="text-[10px] font-bold text-[#64748B]">Trophäen</span>
-                </div>
-
-                <div className="flex flex-col items-center justify-center">
-                  {finalResult.vaultReward ? (
-                    <RewardCapsuleSvg tier={finalResult.vaultReward} className="h-10 w-10" />
-                  ) : (
-                    <span className="font-display text-lg font-extrabold text-[#94A3B8]">—</span>
-                  )}
-                  <span className="text-[10px] font-bold text-[#64748B]">Kapsel</span>
-                </div>
-              </div>
-
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onExit}
-                  className="btn-3d btn-3d-white flex items-center justify-center gap-1.5 rounded-2xl py-3 font-display text-sm font-extrabold text-[#334155]"
-                >
-                  <Sparkles className="h-4 w-4 text-[#1CB0F6]" /> Lobby
-                </button>
-                <button
-                  type="button"
-                  onClick={onPlayAgain}
-                  className="btn-3d btn-3d-green flex items-center justify-center gap-1.5 rounded-2xl py-3 font-display text-sm font-extrabold"
-                >
-                  <RotateCcw className="h-4 w-4" /> Nochmal
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 };

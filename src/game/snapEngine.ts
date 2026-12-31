@@ -1,64 +1,94 @@
+import type { MathTask, TaskTier, TaskTopic } from '../math/taskGenerator';
 import {
   SNAP_CARDS,
-  SNAP_LOCATIONS,
-  getCardPower,
-  type SnapLocationDef,
+  getCardCombatStats,
+  type CardKeyword,
 } from './snapCards';
 
-export type SnapPhase = 'math' | 'play' | 'finished';
+export type LaneIndex = 0 | 1 | 2;
+export type BattlePhase = 'choose_tier' | 'math' | 'play' | 'finished';
 
-export interface PlacedCard {
+export interface LaneUnitState {
   instanceId: number;
   cardId: string;
   level: number;
   owner: 'player' | 'enemy';
-  playedRound: number;
-  mathBoosted: boolean;
+  atk: number;
+  hp: number;
+  maxHp: number;
+  hasShield: boolean;
+  keywords: CardKeyword[];
+  overdriven: boolean;
 }
 
-export interface LocationState {
-  index: 0 | 1 | 2;
-  def: SnapLocationDef;
-  playerCards: PlacedCard[];
-  enemyCards: PlacedCard[];
+export interface LaneSlotState {
+  index: LaneIndex;
+  name: 'Links' | 'Mitte' | 'Rechts';
+  playerUnit: LaneUnitState | null;
+  enemyUnit: LaneUnitState | null;
 }
 
-export interface CardPowerEval {
-  instanceId: number;
-  cardId: string;
-  basePower: number;
-  effectivePower: number;
-  bonus: number;
+export interface MathAttemptRecord {
+  id: string;
+  round: number;
+  tier: TaskTier;
+  topic: TaskTopic;
+  diagnosticTag: string;
+  prompt: string;
+  formulaLatex: string;
+  solved: boolean;
+  explanationText: string;
+  solutionSteps: string[];
 }
 
-export interface LocationScoreEval {
-  playerPower: number;
-  enemyPower: number;
-  playerCardEvals: CardPowerEval[];
-  enemyCardEvals: CardPowerEval[];
-  leader: 'player' | 'enemy' | 'tie';
+export interface LaneCombatEvent {
+  lane: LaneIndex;
+  kind: 'unit_clash' | 'tower_hit' | 'shield_break' | 'breakthrough' | 'unit_destroyed';
+  actor: 'player' | 'enemy';
+  amount: number;
+  label: string;
 }
 
-export interface SnapMatchState {
-  round: number; // 1..5
-  maxRounds: number; // 5
-  phase: SnapPhase;
+export interface LaneMatchState {
+  round: number;
+  phase: BattlePhase;
+  selectedTier: TaskTier | null;
+  playerTowerHp: number;
+  enemyTowerHp: number;
+  maxTowerHp: number;
   energy: number;
   maxEnergy: number;
-  doubled: boolean; // Marvel Snap "DOPPELT!" cube!
+  overdriveTokens: number;
   mathSolvedTotal: number;
   mathAttemptedTotal: number;
   mathStreak: number;
   maxStreak: number;
-  roundMathSolved: boolean;
   cardsPlayedCount: number;
   nextInstanceId: number;
-  locations: [LocationState, LocationState, LocationState];
+  lanes: [LaneSlotState, LaneSlotState, LaneSlotState];
   playerHand: string[];
   playerDrawPile: string[];
   enemyDrawPile: string[];
-  winner: 'player' | 'enemy' | 'draw' | null;
+  mathLog: MathAttemptRecord[];
+  lastCombatEvents: LaneCombatEvent[];
+  winner: 'player' | 'enemy' | null;
 }
+
+const LANE_NAMES: ['Links', 'Mitte', 'Rechts'] = ['Links', 'Mitte', 'Rechts'];
+
+const AI_DECK_POOL = [
+  'matrix_blade',
+  'limit_comet',
+  'kernel_shield',
+  'epsilon_dome',
+  'basis_twin',
+  'tangent_lance',
+  'det_hammer',
+  'chain_spark',
+  'series_nova',
+  'rank_titan',
+  'ivt_piercer',
+];
 
 function shuffleDeterministic<T>(items: readonly T[], rng: () => number): T[] {
   const arr = [...items];
@@ -69,339 +99,423 @@ function shuffleDeterministic<T>(items: readonly T[], rng: () => number): T[] {
   return arr;
 }
 
-const AI_DECK_POOL = [
-  'matrix_blade',
-  'limit_comet',
-  'kernel_shield',
-  'tangent_lance',
-  'basis_twin',
-  'det_hammer',
-  'series_nova',
-  'transpose_mirror',
-  'chain_spark',
-  'rank_titan',
-];
+function cloneLanes(lanes: [LaneSlotState, LaneSlotState, LaneSlotState]): [LaneSlotState, LaneSlotState, LaneSlotState] {
+  return lanes.map((l) => ({
+    ...l,
+    playerUnit: l.playerUnit ? { ...l.playerUnit, keywords: [...l.playerUnit.keywords] } : null,
+    enemyUnit: l.enemyUnit ? { ...l.enemyUnit, keywords: [...l.enemyUnit.keywords] } : null,
+  })) as [LaneSlotState, LaneSlotState, LaneSlotState];
+}
 
-export function createSnapMatch(
+export function createLaneMatch(
   playerDeck: string[],
   rng: () => number = Math.random,
-): SnapMatchState {
-  const pickedLocs = shuffleDeterministic(SNAP_LOCATIONS, rng).slice(0, 3);
+): LaneMatchState {
   const shuffledPlayer = shuffleDeterministic(playerDeck, rng);
   const shuffledEnemy = shuffleDeterministic(AI_DECK_POOL, rng);
 
   return {
     round: 1,
-    maxRounds: 5,
-    phase: 'math',
+    phase: 'choose_tier',
+    selectedTier: null,
+    playerTowerHp: 20,
+    enemyTowerHp: 20,
+    maxTowerHp: 20,
     energy: 0,
-    maxEnergy: 2,
-    doubled: false,
+    maxEnergy: 0,
+    overdriveTokens: 0,
     mathSolvedTotal: 0,
     mathAttemptedTotal: 0,
     mathStreak: 0,
     maxStreak: 0,
-    roundMathSolved: false,
     cardsPlayedCount: 0,
     nextInstanceId: 1,
-    locations: [
-      { index: 0, def: pickedLocs[0], playerCards: [], enemyCards: [] },
-      { index: 1, def: pickedLocs[1], playerCards: [], enemyCards: [] },
-      { index: 2, def: pickedLocs[2], playerCards: [], enemyCards: [] },
+    lanes: [
+      { index: 0, name: LANE_NAMES[0], playerUnit: null, enemyUnit: null },
+      { index: 1, name: LANE_NAMES[1], playerUnit: null, enemyUnit: null },
+      { index: 2, name: LANE_NAMES[2], playerUnit: null, enemyUnit: null },
     ],
     playerHand: shuffledPlayer.slice(0, 4),
     playerDrawPile: shuffledPlayer.slice(4),
     enemyDrawPile: shuffledEnemy,
+    mathLog: [],
+    lastCombatEvents: [],
     winner: null,
   };
 }
 
 /**
- * Pure deterministic Location & Card Power evaluator with full synergy, counter,
- * shield-protection, cross-lane buff, and location multiplier logic!
+ * Step 1: Player picks 'concept' (+2 Energy) or 'exam' (+4 Energy + 1 Overdrive).
  */
-export function evaluateLocationScores(state: SnapMatchState): [LocationScoreEval, LocationScoreEval, LocationScoreEval] {
-  // Precompute cross-lane buffs ('other_lanes') and enemy drain presence
-  const playerOtherLaneBuff = [0, 0, 0];
-  const enemyOtherLaneBuff = [0, 0, 0];
-
-  for (let i = 0; i < 3; i += 1) {
-    const loc = state.locations[i];
-    for (const c of loc.playerCards) {
-      if (SNAP_CARDS[c.cardId]?.abilityKind === 'other_lanes') {
-        for (let j = 0; j < 3; j += 1) {
-          if (j !== i) playerOtherLaneBuff[j] += 2;
-        }
-      }
-    }
-    for (const c of loc.enemyCards) {
-      if (SNAP_CARDS[c.cardId]?.abilityKind === 'other_lanes') {
-        for (let j = 0; j < 3; j += 1) {
-          if (j !== i) enemyOtherLaneBuff[j] += 2;
-        }
-      }
-    }
-  }
-
-  const evalSide = (
-    loc: LocationState,
-    side: 'player' | 'enemy',
-    otherLaneBonus: number,
-  ): { total: number; cardEvals: CardPowerEval[] } => {
-    const own = side === 'player' ? loc.playerCards : loc.enemyCards;
-    const foe = side === 'player' ? loc.enemyCards : loc.playerCards;
-
-    const hasShield = own.some((c) => SNAP_CARDS[c.cardId]?.abilityKind === 'shield_guard');
-    const foeDrainCount = foe.filter((c) => SNAP_CARDS[c.cardId]?.abilityKind === 'enemy_drain').length;
-    const foeHasHeavy = foe.some((c) => getCardPower(c.cardId, c.level) >= 6);
-
-    const cardEvals: CardPowerEval[] = [];
-    let sum = 0;
-
-    for (const placed of own) {
-      const def = SNAP_CARDS[placed.cardId];
-      if (!def) continue;
-      const base = getCardPower(placed.cardId, placed.level);
-      let bonus = 0;
-
-      // 1. Card Abilities
-      switch (def.abilityKind) {
-        case 'ally_boost':
-          bonus += Math.max(0, own.length - 1) * 2;
-          break;
-        case 'linalg_synergy':
-          if (own.some((o) => o.instanceId !== placed.instanceId && SNAP_CARDS[o.cardId]?.discipline === 'linalg')) {
-            bonus += 3;
-          }
-          break;
-        case 'analysis_synergy':
-          if (own.some((o) => o.instanceId !== placed.instanceId && SNAP_CARDS[o.cardId]?.discipline === 'analysis')) {
-            bonus += 3;
-          }
-          break;
-        case 'math_double':
-          if (placed.mathBoosted) {
-            bonus += base;
-          }
-          break;
-        case 'solo_titan':
-          if (own.length === 1) {
-            bonus += 5;
-          }
-          break;
-        case 'streak_scale':
-          bonus += (side === 'player' ? state.mathSolvedTotal : Math.max(1, state.round - 1)) * 2;
-          break;
-        case 'counter_heavy':
-          if (foeHasHeavy) {
-            bonus += 5;
-          }
-          break;
-        default:
-          break;
-      }
-
-      // 2. Location Rules
-      if (loc.def.effect === 'boost_linalg' && def.discipline === 'linalg') bonus += 3;
-      if (loc.def.effect === 'boost_analysis' && def.discipline === 'analysis') bonus += 3;
-      if (loc.def.effect === 'heavy_bonus' && def.cost >= 3) bonus += 3;
-      if (loc.def.effect === 'all_plus_two') bonus += 2;
-      if (loc.def.effect === 'math_bonus' && placed.mathBoosted) bonus += 2;
-
-      const effectivePower = Math.max(0, base + bonus);
-      cardEvals.push({
-        instanceId: placed.instanceId,
-        cardId: placed.cardId,
-        basePower: base,
-        effectivePower,
-        bonus,
-      });
-      sum += effectivePower;
-    }
-
-    // Location aggregate bonuses
-    if (loc.def.effect === 'swarm_bonus' && own.length >= 3) sum += 6;
-    if (loc.def.effect === 'solo_bonus' && own.length === 1) sum += 5;
-    sum += otherLaneBonus;
-
-    // Enemy drain (blocked if protected by Kernel/Epsilon shield!)
-    if (!hasShield && foeDrainCount > 0) {
-      sum = Math.max(0, sum - foeDrainCount * 3);
-    }
-
-    if (loc.def.effect === 'double_total') {
-      sum *= 2;
-    }
-
-    return { total: sum, cardEvals };
+export function selectMathTier(state: LaneMatchState, tier: TaskTier): LaneMatchState {
+  if (state.phase !== 'choose_tier') return state;
+  return {
+    ...state,
+    phase: 'math',
+    selectedTier: tier,
   };
-
-  return [0, 1, 2].map((i) => {
-    const loc = state.locations[i];
-    const p = evalSide(loc, 'player', playerOtherLaneBuff[i]);
-    const e = evalSide(loc, 'enemy', enemyOtherLaneBuff[i]);
-    const leader: LocationScoreEval['leader'] =
-      p.total > e.total ? 'player' : e.total > p.total ? 'enemy' : 'tie';
-    return {
-      playerPower: p.total,
-      enemyPower: e.total,
-      playerCardEvals: p.cardEvals,
-      enemyCardEvals: e.cardEvals,
-      leader,
-    };
-  }) as [LocationScoreEval, LocationScoreEval, LocationScoreEval];
 }
 
 /**
- * Phase 1 -> Phase 2: Resolves the round's math challenge and grants tactical energy!
- * Solving correctly gives full round energy (+1 bonus energy on 2+ streak!) and enables mathBoosted cards.
+ * Step 2: Resolves the round's math challenge without timer stress.
+ * - Concept solved: +2 Energy
+ * - Exam solved: +4 Energy + 1 Overdrive-Token
+ * - Wrong answer: +1 base Energy (match never stalls!) + saves diagnosticTag in mathLog
  */
-export function resolveMathTurn(state: SnapMatchState, solved: boolean): SnapMatchState {
+export function resolveMathChallenge(
+  state: LaneMatchState,
+  task: MathTask,
+  solved: boolean,
+): LaneMatchState {
   if (state.phase !== 'math') return state;
-  const baseEnergy = Math.min(6, state.round + 1); // Round 1..5 -> 2, 3, 4, 5, 6 energy
+  const tier: TaskTier = state.selectedTier ?? task.tier ?? 'concept';
+  const gainedEnergy = solved ? (tier === 'exam' ? 4 : 2) : 1;
+  const gainedOverdrive = solved && tier === 'exam' ? 1 : 0;
   const nextStreak = solved ? state.mathStreak + 1 : 0;
-  const streakBonus = solved && nextStreak >= 2 ? 1 : 0;
-  const grantedEnergy = solved ? baseEnergy + streakBonus : Math.max(1, baseEnergy - 1);
+
+  // Carry over up to 2 unspent energy + newly earned energy (capped at 8)
+  const nextEnergy = Math.min(8, Math.min(2, state.energy) + gainedEnergy);
+
+  const record: MathAttemptRecord = {
+    id: `${task.id}_r${state.round}`,
+    round: state.round,
+    tier,
+    topic: task.topic,
+    diagnosticTag: task.diagnosticTag ?? task.topicBadge,
+    prompt: task.prompt,
+    formulaLatex: task.formulaLatex,
+    solved,
+    explanationText: task.explanationText,
+    solutionSteps: task.solutionSteps && task.solutionSteps.length > 0
+      ? task.solutionSteps
+      : [task.explanationLatex],
+  };
 
   return {
     ...state,
     phase: 'play',
-    energy: grantedEnergy,
-    maxEnergy: grantedEnergy,
+    energy: nextEnergy,
+    maxEnergy: nextEnergy,
+    overdriveTokens: Math.min(3, state.overdriveTokens + gainedOverdrive),
     mathAttemptedTotal: state.mathAttemptedTotal + 1,
     mathSolvedTotal: state.mathSolvedTotal + (solved ? 1 : 0),
     mathStreak: nextStreak,
     maxStreak: Math.max(state.maxStreak, nextStreak),
-    roundMathSolved: solved,
+    mathLog: [...state.mathLog, record],
   };
 }
 
-/**
- * Plays a card from the player's hand onto one of the 3 locations (up to 4 cards per location).
- */
-export function playPlayerCardToLocation(
-  state: SnapMatchState,
-  handIndex: number,
-  locationIndex: 0 | 1 | 2,
+function applyCardEffectInternal(
+  state: LaneMatchState,
+  owner: 'player' | 'enemy',
+  cardId: string,
   cardLevel: number,
-): SnapMatchState {
+  laneIdx: LaneIndex,
+): { lanes: [LaneSlotState, LaneSlotState, LaneSlotState]; playerTowerHp: number; enemyTowerHp: number; nextInstanceId: number; applied: boolean } {
+  const def = SNAP_CARDS[cardId];
+  if (!def) {
+    return {
+      lanes: state.lanes,
+      playerTowerHp: state.playerTowerHp,
+      enemyTowerHp: state.enemyTowerHp,
+      nextInstanceId: state.nextInstanceId,
+      applied: false,
+    };
+  }
+
+  const lanes = cloneLanes(state.lanes);
+  let playerTowerHp = state.playerTowerHp;
+  let enemyTowerHp = state.enemyTowerHp;
+  let nextInstanceId = state.nextInstanceId;
+  const stats = getCardCombatStats(cardId, cardLevel);
+  const lane = lanes[laneIdx];
+
+  if (def.type === 'unit') {
+    const occupied = owner === 'player' ? lane.playerUnit : lane.enemyUnit;
+    if (occupied) {
+      return { lanes: state.lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: false };
+    }
+
+    const newUnit: LaneUnitState = {
+      instanceId: nextInstanceId++,
+      cardId,
+      level: cardLevel,
+      owner,
+      atk: stats.atk,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      hasShield: def.keywords.includes('Schild'),
+      keywords: [...def.keywords],
+      overdriven: false,
+    };
+
+    if (owner === 'player') {
+      lane.playerUnit = newUnit;
+    } else {
+      lane.enemyUnit = newUnit;
+    }
+
+    // Trigger Flanken-Buff (+1/+1 to adjacent friendly units!)
+    if (def.keywords.includes('Flanken-Buff')) {
+      for (const adj of [laneIdx - 1, laneIdx + 1]) {
+        if (adj >= 0 && adj <= 2) {
+          const ally = owner === 'player' ? lanes[adj].playerUnit : lanes[adj].enemyUnit;
+          if (ally) {
+            ally.atk += 1;
+            ally.hp += 1;
+            ally.maxHp += 1;
+          }
+        }
+      }
+    }
+
+    return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+  }
+
+  // SPELLS
+  const foeUnit = owner === 'player' ? lane.enemyUnit : lane.playerUnit;
+  const ownUnit = owner === 'player' ? lane.playerUnit : lane.enemyUnit;
+
+  switch (def.spellKind) {
+    case 'damage_lane': {
+      if (foeUnit) {
+        if (foeUnit.hasShield) {
+          foeUnit.hasShield = false;
+        } else {
+          foeUnit.hp -= stats.atk;
+          if (foeUnit.hp <= 0) {
+            if (owner === 'player') lane.enemyUnit = null;
+            else lane.playerUnit = null;
+          }
+        }
+      } else {
+        if (owner === 'player') enemyTowerHp = Math.max(0, enemyTowerHp - stats.atk);
+        else playerTowerHp = Math.max(0, playerTowerHp - stats.atk);
+      }
+      return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+    }
+    case 'aoe_enemy': {
+      for (const l of lanes) {
+        const target = owner === 'player' ? l.enemyUnit : l.playerUnit;
+        if (!target) continue;
+        if (target.hasShield) {
+          target.hasShield = false;
+        } else {
+          target.hp -= stats.atk;
+          if (target.hp <= 0) {
+            if (owner === 'player') l.enemyUnit = null;
+            else l.playerUnit = null;
+          }
+        }
+      }
+      return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+    }
+    case 'debuff_enemy': {
+      if (!foeUnit) {
+        return { lanes: state.lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: false };
+      }
+      foeUnit.atk = Math.max(1, foeUnit.atk - 2);
+      if (foeUnit.hasShield) {
+        foeUnit.hasShield = false;
+      } else {
+        foeUnit.hp -= 2;
+        if (foeUnit.hp <= 0) {
+          if (owner === 'player') lane.enemyUnit = null;
+          else lane.playerUnit = null;
+        }
+      }
+      return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+    }
+    case 'shield_ally': {
+      if (!ownUnit) {
+        return { lanes: state.lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: false };
+      }
+      ownUnit.hasShield = true;
+      ownUnit.atk += 1;
+      ownUnit.hp += 2;
+      ownUnit.maxHp += 2;
+      if (!ownUnit.keywords.includes('Schild')) ownUnit.keywords.push('Schild');
+      return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+    }
+    case 'buff_ally': {
+      if (!ownUnit) {
+        return { lanes: state.lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: false };
+      }
+      ownUnit.atk += stats.atk;
+      ownUnit.hp += 2;
+      ownUnit.maxHp += 2;
+      if (!ownUnit.keywords.includes('Durchbruch')) ownUnit.keywords.push('Durchbruch');
+      return { lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: true };
+    }
+    default:
+      return { lanes: state.lanes, playerTowerHp, enemyTowerHp, nextInstanceId, applied: false };
+  }
+}
+
+export function canPlayCardOnLane(
+  state: LaneMatchState,
+  cardId: string,
+  laneIdx: LaneIndex,
+): boolean {
+  const def = SNAP_CARDS[cardId];
+  if (!def || state.phase !== 'play' || state.energy < def.cost) return false;
+  const lane = state.lanes[laneIdx];
+  if (def.type === 'unit') return lane.playerUnit === null;
+  if (def.spellKind === 'shield_ally' || def.spellKind === 'buff_ally') {
+    return lane.playerUnit !== null;
+  }
+  if (def.spellKind === 'debuff_enemy') {
+    return lane.enemyUnit !== null;
+  }
+  return true; // damage_lane & aoe_enemy can always be cast!
+}
+
+export function playPlayerCardOnLane(
+  state: LaneMatchState,
+  handIndex: number,
+  laneIdx: LaneIndex,
+  cardLevel: number,
+): LaneMatchState {
   if (state.phase !== 'play') return state;
   const cardId = state.playerHand[handIndex];
   const def = SNAP_CARDS[cardId];
-  if (!def) return state;
-  if (state.energy < def.cost) return state;
-  if (state.locations[locationIndex].playerCards.length >= 4) return state;
+  if (!def || !canPlayCardOnLane(state, cardId, laneIdx)) return state;
 
-  const nextLocations = state.locations.map((loc, idx) => {
-    if (idx !== locationIndex) return loc;
-    return {
-      ...loc,
-      playerCards: [
-        ...loc.playerCards,
-        {
-          instanceId: state.nextInstanceId,
-          cardId,
-          level: cardLevel,
-          owner: 'player' as const,
-          playedRound: state.round,
-          mathBoosted: state.roundMathSolved,
-        },
-      ],
-    };
-  }) as [LocationState, LocationState, LocationState];
+  const res = applyCardEffectInternal(state, 'player', cardId, cardLevel, laneIdx);
+  if (!res.applied) return state;
 
   const nextHand = state.playerHand.filter((_, i) => i !== handIndex);
+  const winner = res.enemyTowerHp <= 0 ? 'player' : null;
+
   return {
     ...state,
     energy: state.energy - def.cost,
     cardsPlayedCount: state.cardsPlayedCount + 1,
-    nextInstanceId: state.nextInstanceId + 1,
-    locations: nextLocations,
+    nextInstanceId: res.nextInstanceId,
+    lanes: res.lanes,
+    playerTowerHp: res.playerTowerHp,
+    enemyTowerHp: res.enemyTowerHp,
     playerHand: nextHand,
+    phase: winner ? 'finished' : state.phase,
+    winner,
   };
 }
 
 /**
- * Applies a remote 1v1 opponent's card play onto a specific location.
+ * Spends 1 Overdrive-Token to supercharge a friendly unit on a lane (+2 ATK, Schild, Durchbruch!).
  */
-export function applyEnemyCardToLocation(
-  state: SnapMatchState,
-  cardId: string,
-  locationIndex: 0 | 1 | 2,
-  cardLevel: number,
-  mathBoosted: boolean,
-): SnapMatchState {
-  if (!SNAP_CARDS[cardId]) return state;
-  if (state.locations[locationIndex].enemyCards.length >= 4) return state;
+export function applyOverdriveToLane(
+  state: LaneMatchState,
+  laneIdx: LaneIndex,
+): LaneMatchState {
+  if (state.phase !== 'play' || state.overdriveTokens <= 0) return state;
+  const unit = state.lanes[laneIdx].playerUnit;
+  if (!unit) return state;
 
-  const nextLocations = state.locations.map((loc, idx) => {
-    if (idx !== locationIndex) return loc;
-    return {
-      ...loc,
-      enemyCards: [
-        ...loc.enemyCards,
-        {
-          instanceId: state.nextInstanceId,
-          cardId,
-          level: cardLevel,
-          owner: 'enemy' as const,
-          playedRound: state.round,
-          mathBoosted,
-        },
-      ],
-    };
-  }) as [LocationState, LocationState, LocationState];
+  const lanes = cloneLanes(state.lanes);
+  const target = lanes[laneIdx].playerUnit!;
+  target.atk += 2;
+  target.hasShield = true;
+  target.overdriven = true;
+  if (!target.keywords.includes('Schild')) target.keywords.push('Schild');
+  if (!target.keywords.includes('Durchbruch')) target.keywords.push('Durchbruch');
 
   return {
     ...state,
-    nextInstanceId: state.nextInstanceId + 1,
-    locations: nextLocations,
+    overdriveTokens: state.overdriveTokens - 1,
+    lanes,
   };
 }
 
 /**
- * Smart AI opponent turn: spends round energy picking locations that match synergies & contest lanes!
+ * Applies a remote 1v1 opponent play onto a lane (supports optional overdrive flag).
  */
-function runAiTurn(state: SnapMatchState, aiLevel: number, rng: () => number): SnapMatchState {
+export function applyRemoteEnemyAction(
+  state: LaneMatchState,
+  cardId: string,
+  laneIdx: LaneIndex,
+  cardLevel: number,
+  overdriven = false,
+): LaneMatchState {
+  const res = applyCardEffectInternal(state, 'enemy', cardId, cardLevel, laneIdx);
+  if (!res.applied) return state;
+  if (overdriven && res.lanes[laneIdx].enemyUnit) {
+    const u = res.lanes[laneIdx].enemyUnit!;
+    u.atk += 2;
+    u.hasShield = true;
+    u.overdriven = true;
+    if (!u.keywords.includes('Schild')) u.keywords.push('Schild');
+    if (!u.keywords.includes('Durchbruch')) u.keywords.push('Durchbruch');
+  }
+  const winner = res.playerTowerHp <= 0 ? 'enemy' : state.winner;
+  return {
+    ...state,
+    nextInstanceId: res.nextInstanceId,
+    lanes: res.lanes,
+    playerTowerHp: res.playerTowerHp,
+    enemyTowerHp: res.enemyTowerHp,
+    phase: winner ? 'finished' : state.phase,
+    winner,
+  };
+}
+
+/**
+ * Smart Tactical AI:
+ * 1. Blocks uncontested threatening player units with highest ATK.
+ * 2. Uses direct damage spells on dangerous player units.
+ * 3. Deploys attackers onto open lanes to pressure player tower!
+ */
+function runSmartAiTurn(state: LaneMatchState, aiLevel: number, rng: () => number): LaneMatchState {
   let next = state;
-  let aiEnergy = Math.min(5, state.round + 1);
+  let aiEnergy = Math.min(6, state.round + 1);
   const drawPool = [...next.enemyDrawPile];
-  let playedThisTurn = 0;
+  let plays = 0;
 
-  while (aiEnergy > 0 && playedThisTurn < 2 && drawPool.length > 0) {
-    const playableIdx = drawPool.findIndex((id) => (SNAP_CARDS[id]?.cost ?? 99) <= aiEnergy);
-    if (playableIdx < 0) break;
+  while (aiEnergy > 0 && plays < 2 && drawPool.length > 0) {
+    const idx = drawPool.findIndex((id) => (SNAP_CARDS[id]?.cost ?? 99) <= aiEnergy);
+    if (idx < 0) break;
 
-    const cardId = drawPool.splice(playableIdx, 1)[0];
+    const cardId = drawPool.splice(idx, 1)[0];
     const def = SNAP_CARDS[cardId];
     if (!def) break;
 
-    // Pick best location for this card
-    const scores = evaluateLocationScores(next);
-    let bestLoc: 0 | 1 | 2 = 0;
-    let bestWeight = -999;
+    let chosenLane: LaneIndex | null = null;
 
-    ([0, 1, 2] as const).forEach((locIdx) => {
-      const loc = next.locations[locIdx];
-      if (loc.enemyCards.length >= 4) return;
-      let weight = rng() * 2;
-      if (loc.def.effect === 'boost_linalg' && def.discipline === 'linalg') weight += 4;
-      if (loc.def.effect === 'boost_analysis' && def.discipline === 'analysis') weight += 4;
-      if (loc.def.effect === 'double_total') weight += 3;
-      if (loc.def.effect === 'solo_bonus' && loc.enemyCards.length === 0) weight += 3.5;
-      // Contest close lanes!
-      const gap = scores[locIdx].playerPower - scores[locIdx].enemyPower;
-      if (gap >= 0 && gap <= 8) weight += 3.5;
-      if (weight > bestWeight) {
-        bestWeight = weight;
-        bestLoc = locIdx;
+    if (def.type === 'unit') {
+      // Priority 1: Block an unblocked player unit (highest ATK first)
+      const threatLanes = ([0, 1, 2] as LaneIndex[])
+        .filter((i) => next.lanes[i].enemyUnit === null && next.lanes[i].playerUnit !== null)
+        .sort((a, b) => (next.lanes[b].playerUnit?.atk ?? 0) - (next.lanes[a].playerUnit?.atk ?? 0));
+
+      if (threatLanes.length > 0) {
+        chosenLane = threatLanes[0];
+      } else {
+        // Priority 2: Deploy onto an open lane
+        const emptyLanes = ([0, 1, 2] as LaneIndex[]).filter((i) => next.lanes[i].enemyUnit === null);
+        if (emptyLanes.length > 0) {
+          chosenLane = emptyLanes[Math.floor(rng() * emptyLanes.length)];
+        }
       }
-    });
+    } else if (def.spellKind === 'damage_lane' || def.spellKind === 'aoe_enemy') {
+      const targetLane = ([0, 1, 2] as LaneIndex[])
+        .filter((i) => next.lanes[i].playerUnit !== null)
+        .sort((a, b) => (next.lanes[b].playerUnit?.atk ?? 0) - (next.lanes[a].playerUnit?.atk ?? 0))[0];
+      chosenLane = targetLane ?? (Math.floor(rng() * 3) as LaneIndex);
+    }
 
-    if (next.locations[bestLoc].enemyCards.length < 4) {
-      next = applyEnemyCardToLocation(next, cardId, bestLoc, aiLevel, rng() < 0.7);
-      aiEnergy -= def.cost;
-      playedThisTurn += 1;
+    if (chosenLane !== null) {
+      const res = applyCardEffectInternal(next, 'enemy', cardId, aiLevel, chosenLane);
+      if (res.applied) {
+        next = {
+          ...next,
+          lanes: res.lanes,
+          playerTowerHp: res.playerTowerHp,
+          enemyTowerHp: res.enemyTowerHp,
+          nextInstanceId: res.nextInstanceId,
+        };
+        aiEnergy -= def.cost;
+        plays += 1;
+      }
     } else {
       break;
     }
@@ -409,63 +523,186 @@ function runAiTurn(state: SnapMatchState, aiLevel: number, rng: () => number): S
 
   return {
     ...next,
-    enemyDrawPile: drawPool.length > 2 ? drawPool : [...drawPool, ...AI_DECK_POOL],
+    enemyDrawPile: drawPool.length > 2 ? drawPool : [...drawPool, ...shuffleDeterministic(AI_DECK_POOL, rng)],
   };
 }
 
 /**
- * Ends the current turn: runs AI (in solo mode), draws back up to 4 cards,
- * and either advances to the next round's math phase or crowns the winner after Round 5!
+ * Step 3: Resolves Combat strictly Left (0) -> Center (1) -> Right (2)!
+ * - Supports Erstschlag, Schild, Durchbruch, unit-vs-unit clashes, and direct tower attacks.
+ * - Surviving units stay on their lanes for the next round!
  */
-export function endSnapTurn(
-  state: SnapMatchState,
+export function resolveCombatRound(
+  state: LaneMatchState,
   options: { isLivePvp: boolean; aiLevel?: number; rng?: () => number },
-): SnapMatchState {
+): LaneMatchState {
   if (state.phase !== 'play') return state;
   const rng = options.rng ?? Math.random;
-  let next = options.isLivePvp ? state : runAiTurn(state, options.aiLevel ?? 1, rng);
 
-  // Check if Round 5 just completed -> Final Winner Calculation!
-  if (next.round >= next.maxRounds) {
-    const evals = evaluateLocationScores(next);
-    const pWins = evals.filter((e) => e.leader === 'player').length;
-    const eWins = evals.filter((e) => e.leader === 'enemy').length;
-    const pTotal = evals.reduce((a, e) => a + e.playerPower, 0);
-    const eTotal = evals.reduce((a, e) => a + e.enemyPower, 0);
+  const prepared = options.isLivePvp ? state : runSmartAiTurn(state, options.aiLevel ?? 1, rng);
+  const lanes = cloneLanes(prepared.lanes);
+  let playerTowerHp = prepared.playerTowerHp;
+  let enemyTowerHp = prepared.enemyTowerHp;
+  const events: LaneCombatEvent[] = [];
 
-    let winner: 'player' | 'enemy' | 'draw' = 'draw';
-    if (pWins > eWins) winner = 'player';
-    else if (eWins > pWins) winner = 'enemy';
-    else if (pTotal > eTotal) winner = 'player';
-    else if (eTotal > pTotal) winner = 'enemy';
+  const applyHit = (
+    attacker: LaneUnitState,
+    defender: LaneUnitState,
+    laneIdx: LaneIndex,
+  ): { excess: number; defenderDied: boolean } => {
+    if (defender.hasShield) {
+      defender.hasShield = false;
+      events.push({
+        lane: laneIdx,
+        kind: 'shield_break',
+        actor: attacker.owner,
+        amount: 0,
+        label: 'Schild gebrochen!',
+      });
+      return { excess: 0, defenderDied: false };
+    }
+    const prevHp = defender.hp;
+    defender.hp -= attacker.atk;
+    const excess = Math.max(0, attacker.atk - prevHp);
+    events.push({
+      lane: laneIdx,
+      kind: 'unit_clash',
+      actor: attacker.owner,
+      amount: attacker.atk,
+      label: `-${attacker.atk}`,
+    });
+    return { excess, defenderDied: defender.hp <= 0 };
+  };
 
+  for (const laneIdx of [0, 1, 2] as LaneIndex[]) {
+    if (playerTowerHp <= 0 || enemyTowerHp <= 0) break;
+
+    const lane = lanes[laneIdx];
+    const pUnit = lane.playerUnit;
+    const eUnit = lane.enemyUnit;
+
+    if (pUnit && !eUnit) {
+      // Open lane -> Player unit hits Enemy Tower directly!
+      enemyTowerHp = Math.max(0, enemyTowerHp - pUnit.atk);
+      events.push({
+        lane: laneIdx,
+        kind: 'tower_hit',
+        actor: 'player',
+        amount: pUnit.atk,
+        label: `Turm -${pUnit.atk}`,
+      });
+    } else if (!pUnit && eUnit) {
+      // Open lane -> Enemy unit hits Player Tower directly!
+      playerTowerHp = Math.max(0, playerTowerHp - eUnit.atk);
+      events.push({
+        lane: laneIdx,
+        kind: 'tower_hit',
+        actor: 'enemy',
+        amount: eUnit.atk,
+        label: `Turm -${eUnit.atk}`,
+      });
+    } else if (pUnit && eUnit) {
+      const pFirst = pUnit.keywords.includes('Erstschlag');
+      const eFirst = eUnit.keywords.includes('Erstschlag');
+
+      let pExcess = 0;
+      let eExcess = 0;
+
+      if (pFirst && !eFirst) {
+        const resP = applyHit(pUnit, eUnit, laneIdx);
+        pExcess = resP.excess;
+        if (!resP.defenderDied) {
+          const resE = applyHit(eUnit, pUnit, laneIdx);
+          eExcess = resE.excess;
+        }
+      } else if (eFirst && !pFirst) {
+        const resE = applyHit(eUnit, pUnit, laneIdx);
+        eExcess = resE.excess;
+        if (!resE.defenderDied) {
+          const resP = applyHit(pUnit, eUnit, laneIdx);
+          pExcess = resP.excess;
+        }
+      } else {
+        // Simultaneous clash!
+        const resP = applyHit(pUnit, eUnit, laneIdx);
+        const resE = applyHit(eUnit, pUnit, laneIdx);
+        pExcess = resP.excess;
+        eExcess = resE.excess;
+      }
+
+      // Durchbruch: excess damage (or at least 1 piercing) hits enemy tower!
+      if (pUnit.keywords.includes('Durchbruch') && pExcess > 0) {
+        enemyTowerHp = Math.max(0, enemyTowerHp - pExcess);
+        events.push({
+          lane: laneIdx,
+          kind: 'breakthrough',
+          actor: 'player',
+          amount: pExcess,
+          label: `Durchbruch -${pExcess}`,
+        });
+      }
+      if (eUnit.keywords.includes('Durchbruch') && eExcess > 0) {
+        playerTowerHp = Math.max(0, playerTowerHp - eExcess);
+        events.push({
+          lane: laneIdx,
+          kind: 'breakthrough',
+          actor: 'enemy',
+          amount: eExcess,
+          label: `Durchbruch -${eExcess}`,
+        });
+      }
+
+      if (pUnit.hp <= 0) {
+        lane.playerUnit = null;
+        events.push({ lane: laneIdx, kind: 'unit_destroyed', actor: 'enemy', amount: 0, label: 'KO' });
+      }
+      if (eUnit.hp <= 0) {
+        lane.enemyUnit = null;
+        events.push({ lane: laneIdx, kind: 'unit_destroyed', actor: 'player', amount: 0, label: 'KO' });
+      }
+    }
+  }
+
+  let winner: 'player' | 'enemy' | null = null;
+  if (enemyTowerHp <= 0) winner = 'player';
+  else if (playerTowerHp <= 0) winner = 'enemy';
+
+  if (winner) {
     return {
-      ...next,
+      ...prepared,
+      lanes,
+      playerTowerHp,
+      enemyTowerHp,
+      lastCombatEvents: events,
       phase: 'finished',
       winner,
     };
   }
 
-  // Draw cards back up to 4 (reshuffling played IDs if draw pile runs low)
-  const drawPile = [...next.playerDrawPile];
-  const hand = [...next.playerHand];
-  while (hand.length < 4 && drawPile.length > 0) {
-    const card = drawPile.shift();
-    if (card) hand.push(card);
+  // Draw cards back up to 4 (cycle deck seamlessly so long tactical matches never run dry!)
+  let drawPile = [...prepared.playerDrawPile];
+  const hand = [...prepared.playerHand];
+  while (hand.length < 4) {
+    if (drawPile.length === 0) {
+      // Reshuffle a fresh copy of non-hand cards
+      const pool = Object.keys(SNAP_CARDS).filter((id) => !hand.includes(id));
+      drawPile = shuffleDeterministic(pool.slice(0, 8), rng);
+    }
+    const nextCard = drawPile.shift();
+    if (nextCard) hand.push(nextCard);
+    else break;
   }
 
   return {
-    ...next,
-    round: next.round + 1,
-    phase: 'math',
-    energy: 0,
-    roundMathSolved: false,
+    ...prepared,
+    round: prepared.round + 1,
+    phase: 'choose_tier',
+    selectedTier: null,
+    lanes,
+    playerTowerHp,
+    enemyTowerHp,
     playerHand: hand,
     playerDrawPile: drawPile,
+    lastCombatEvents: events,
   };
-}
-
-export function toggleDoubleStakes(state: SnapMatchState): SnapMatchState {
-  if (state.doubled || state.phase === 'finished') return state;
-  return { ...state, doubled: true };
 }
