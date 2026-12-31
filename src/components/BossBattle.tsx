@@ -7,10 +7,10 @@ import {
   ChevronDown,
   ChevronUp,
   Flame,
+  Heart,
   RotateCcw,
-  ScrollText,
+  Shield,
   Skull,
-  Sparkles,
   Swords,
   Volume2,
   VolumeX,
@@ -29,8 +29,10 @@ import {
   type MedievalArenaWorld,
   type MedievalCardId,
 } from '../game/medievalArena';
+import { CARD_IMAGE_URLS } from '../game/spriteLoader';
 import {
   generateAntiRepeatExamTask,
+  type ExamDifficultyMode,
   type ExamTask,
 } from '../math/examGenerator';
 import type { MathTaskOption } from '../math/taskGenerator';
@@ -67,7 +69,13 @@ interface AttemptRecord {
   solutionSteps: string[];
 }
 
-const FAN_ANGLES = [-3.5, -1.2, 1.2, 3.5];
+const FAN_ANGLES = [-3.2, -1.0, 1.0, 3.2];
+
+const BOSS_INTENTS = [
+  { label: 'Eiserner Hieb · 14 DMG', kind: 'attack' as const },
+  { label: 'Skelett-Sturm · 2 Einheiten', kind: 'spawn' as const },
+  { label: 'Determinanten-Spalter · 20 DMG', kind: 'attack' as const },
+];
 
 export const BossBattle: React.FC<BossBattleProps> = ({
   audioOn,
@@ -78,7 +86,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
 }) => {
   const worldRef = useRef<MedievalArenaWorld>(createMedievalWorld(320));
 
-  // Lightweight HUD state synced from 60-FPS Canvas
   const [hud, setHud] = useState({
     mana: 5.5,
     playerHp: 260,
@@ -89,22 +96,56 @@ export const BossBattle: React.FC<BossBattleProps> = ({
     winner: null as 'player' | 'enemy' | null,
   });
 
-  // 4-card hand + rotating queue
+  // 4-card hand + rotating NEXT queue
   const [hand, setHand] = useState<MedievalCardId[]>(() => DECK_ORDER.slice(0, 4));
   const [queue, setQueue] = useState<MedievalCardId[]>(() => DECK_ORDER.slice(4));
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
 
-  // Grimoire Math Forge scroll (activates 15% bullet-time on Canvas!)
-  const [grimoireTask, setGrimoireTask] = useState<ExamTask | null>(null);
-  const [mathFeedback, setMathFeedback] = useState<{ chosenId: string; correct: boolean } | null>(null);
+  // Inline Parchment Mana-Schmiede state (always visible right below Canvas!)
+  const [examMode, setExamMode] = useState<ExamDifficultyMode>('normal');
+  const [currentTask, setCurrentTask] = useState<ExamTask>(() =>
+    generateAntiRepeatExamTask('mixed', undefined, Math.random, 'normal'),
+  );
+  const [answerFeedback, setAnswerFeedback] = useState<{
+    chosenId: string;
+    correct: boolean;
+  } | null>(null);
+  const [cooldownMs, setCooldownMs] = useState(0);
+
   const [attemptLog, setAttemptLog] = useState<AttemptRecord[]>([]);
   const [streak, setStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
+  const [intentIdx, setIntentIdx] = useState(0);
 
   // Post-battle Debrief modal
   const [endTab, setEndTab] = useState<'summary' | 'debrief'>('summary');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const reportedRef = useRef(false);
+
+  // Cycle boss intent telegraphing cleanly alongside waves
+  useEffect(() => {
+    if (hud.winner) return;
+    const id = window.setInterval(() => {
+      setIntentIdx((i) => (i + 1) % BOSS_INTENTS.length);
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, [hud.winner]);
+
+  // 3-second cooldown ticker on wrong answer
+  useEffect(() => {
+    if (cooldownMs <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldownMs((prev) => {
+        if (prev <= 100) {
+          setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, examMode));
+          setAnswerFeedback(null);
+          return 0;
+        }
+        return prev - 100;
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [cooldownMs, examMode]);
 
   // Report match finish once
   useEffect(() => {
@@ -113,7 +154,7 @@ export const BossBattle: React.FC<BossBattleProps> = ({
     const won = hud.winner === 'player';
     const solvedCount = attemptLog.filter((a) => a.solved).length;
     const missedDiagnosticTags = attemptLog.filter((a) => !a.solved).map((a) => a.diagnosticTag);
-    const score = (won ? 400 : 100) + solvedCount * 120 + Math.round(hud.playerHp);
+    const score = (won ? 450 : 120) + solvedCount * 120 + Math.round(hud.playerHp);
 
     if (won) {
       sfx.playConvergenceChime();
@@ -146,7 +187,62 @@ export const BossBattle: React.FC<BossBattleProps> = ({
     }
   }, []);
 
-  // Deploy selected card onto chosen Canvas lane
+  const handleSwitchMode = useCallback(
+    (nextMode: ExamDifficultyMode) => {
+      if (nextMode === examMode || cooldownMs > 0) return;
+      sfx.playCardSnap();
+      setExamMode(nextMode);
+      setAnswerFeedback(null);
+      setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, nextMode));
+    },
+    [cooldownMs, examMode],
+  );
+
+  const handleAnswerInlineMath = useCallback(
+    (opt: MathTaskOption) => {
+      if (answerFeedback || cooldownMs > 0 || hud.winner) return;
+      const correct = opt.isCorrect;
+      setAnswerFeedback({ chosenId: opt.id, correct });
+
+      const rec: AttemptRecord = {
+        id: `${currentTask.id}_${Date.now()}`,
+        diagnosticTag: currentTask.diagnosticTag,
+        categoryBadge: currentTask.categoryBadge,
+        prompt: currentTask.prompt,
+        formulaLatex: currentTask.formulaLatex,
+        solved: correct,
+        explanationText: currentTask.explanationText,
+        solutionSteps: currentTask.solutionSteps,
+      };
+      setAttemptLog((prev) => [...prev, rec]);
+
+      if (correct) {
+        sfx.playConvergenceChime();
+        triggerHaptic('crit');
+        if (examMode === 'klausur') {
+          grantMathForgeReward(worldRef.current, 5, true, 8);
+        } else {
+          grantMathForgeReward(worldRef.current, 3, false, 4);
+        }
+        setStreak((s) => {
+          const ns = s + 1;
+          setMaxStreak((ms) => Math.max(ms, ns));
+          return ns;
+        });
+        window.setTimeout(() => {
+          setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, examMode));
+          setAnswerFeedback(null);
+        }, 420);
+      } else {
+        sfx.playSingularBuzz();
+        triggerHaptic('error');
+        setStreak(0);
+        setCooldownMs(3000);
+      }
+    },
+    [answerFeedback, cooldownMs, currentTask, examMode, hud.winner],
+  );
+
   const deployCardToLane = useCallback(
     (handIdx: number, lane: LaneId) => {
       const cardId = hand[handIdx];
@@ -159,7 +255,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       sfx.playMatrixLock();
       triggerHaptic('tap');
 
-      // Rotate played card to back of queue and draw next card
       const nextCard = queue[0] ?? cardId;
       setHand((prev) => prev.map((c, idx) => (idx === handIdx ? nextCard : c)));
       setQueue((prev) => [...prev.slice(1), cardId]);
@@ -170,14 +265,13 @@ export const BossBattle: React.FC<BossBattleProps> = ({
 
   const handleTapCard = useCallback(
     (idx: number) => {
-      if (hud.winner || grimoireTask) return;
+      if (hud.winner) return;
       const cardId = hand[idx];
       const def = MEDIEVAL_CARDS[cardId];
       if (!def || hud.mana < def.cost) {
         sfx.playSingularBuzz();
         return;
       }
-      // Double-tap same selected card deploys to the lane with more enemies!
       if (selectedHandIdx === idx) {
         const leftThreat = worldRef.current.units.filter(
           (u) => u.team === 'enemy' && u.lane === 0 && u.deadTimer === 0,
@@ -192,108 +286,83 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       triggerHaptic('tap');
       setSelectedHandIdx(idx);
     },
-    [deployCardToLane, grimoireTask, hand, hud.mana, hud.winner, selectedHandIdx],
+    [deployCardToLane, hand, hud.mana, hud.winner, selectedHandIdx],
   );
 
   const handleCanvasSelectLane = useCallback(
     (lane: LaneId) => {
-      if (selectedHandIdx === null || hud.winner || grimoireTask) return;
+      if (selectedHandIdx === null || hud.winner) return;
       deployCardToLane(selectedHandIdx, lane);
     },
-    [deployCardToLane, grimoireTask, hud.winner, selectedHandIdx],
+    [deployCardToLane, hud.winner, selectedHandIdx],
   );
 
-  // Open Grimoire Math Forge (slows Canvas to 15% bullet-time!)
-  const handleOpenManaForge = useCallback(() => {
-    if (hud.winner || grimoireTask) return;
-    sfx.playCardSnap();
-    triggerHaptic('tap');
-    setSelectedHandIdx(null);
-    const task = generateAntiRepeatExamTask('mixed');
-    setGrimoireTask(task);
-    setMathFeedback(null);
-  }, [grimoireTask, hud.winner]);
-
-  const handleAnswerMath = useCallback(
-    (opt: MathTaskOption) => {
-      if (!grimoireTask || mathFeedback) return;
-      const correct = opt.isCorrect;
-      setMathFeedback({ chosenId: opt.id, correct });
-
-      const rec: AttemptRecord = {
-        id: `${grimoireTask.id}_${Date.now()}`,
-        diagnosticTag: grimoireTask.diagnosticTag,
-        categoryBadge: grimoireTask.categoryBadge,
-        prompt: grimoireTask.prompt,
-        formulaLatex: grimoireTask.formulaLatex,
-        solved: correct,
-        explanationText: grimoireTask.explanationText,
-        solutionSteps: grimoireTask.solutionSteps,
-      };
-      setAttemptLog((prev) => [...prev, rec]);
-
-      if (correct) {
-        sfx.playConvergenceChime();
-        triggerHaptic('crit');
-        grantMathForgeReward(worldRef.current);
-        setStreak((s) => {
-          const ns = s + 1;
-          setMaxStreak((ms) => Math.max(ms, ns));
-          return ns;
-        });
-        window.setTimeout(() => {
-          setGrimoireTask(null);
-          setMathFeedback(null);
-        }, 720);
-      } else {
-        sfx.playSingularBuzz();
-        triggerHaptic('error');
-        setStreak(0);
-      }
-    },
-    [grimoireTask, mathFeedback],
-  );
-
-  const selectedCardDef = selectedHandIdx !== null ? MEDIEVAL_CARDS[hand[selectedHandIdx]] : null;
+  const bossHpPct = Math.max(0, Math.round((hud.enemyHp / Math.max(1, hud.enemyMaxHp)) * 100));
+  const playerShield = worldRef.current.playerShield;
   const manaInt = Math.floor(hud.mana);
+  const currentIntent = BOSS_INTENTS[intentIdx];
   const solvedCount = attemptLog.filter((a) => a.solved).length;
   const missedLogs = attemptLog.filter((a) => !a.solved);
   const orderedLogs = [...missedLogs, ...attemptLog.filter((a) => a.solved)];
 
   return (
     <div className="iron-canvas flex h-[100dvh] w-full justify-center overflow-hidden">
-      <div className="relative flex h-full w-full max-w-[440px] flex-col justify-between px-2 pb-2 pt-1.5">
-        {/* ── COMPACT MEDIEVAL TOP BAR ──────────────────────────────────── */}
-        <header className="mb-1 flex items-center justify-between gap-2">
+      <div className="relative flex h-full w-full max-w-[440px] flex-col justify-between gap-1.5 px-2 pb-1.5 pt-1.5">
+        {/* ══ ZONE 1: TOP-BAR & BOSS-HEADER (PORTRAIT, HP, INTENT) ══════ */}
+        <header className="iron-panel-gold flex items-center gap-2 px-2 py-1.5">
           <button
             type="button"
             onClick={onExit}
-            className="btn-forged btn-iron flex h-8 w-8 items-center justify-center"
+            className="btn-forged btn-iron flex h-8 w-8 shrink-0 items-center justify-center"
             aria-label="Zurück zur Arena"
           >
             <ArrowLeft className="h-4 w-4 text-[#C89B3C]" />
           </button>
 
-          <div className="flex items-center gap-1.5">
-            <span className="iron-panel px-2.5 py-0.5 font-display text-[11px] font-extrabold tracking-wider text-[#F3E7D0] uppercase">
-              Belagerung · Festung
-            </span>
-            {hud.furyActive && (
-              <span className="flex items-center gap-0.5 border border-[#E0B95F] bg-[#9E7526] px-2 py-0.5 font-display text-[10px] font-black text-[#14100B] uppercase">
-                <Flame className="h-3 w-3" /> +35% ATK
+          {/* Real Illustrated Boss Portrait */}
+          <div className="h-10 w-10 shrink-0 overflow-hidden border-2 border-[#C89B3C] bg-[#14110E]">
+            <img
+              src={CARD_IMAGE_URLS.boss}
+              alt="Der Eiserne Determinator"
+              className="h-full w-full object-cover"
+              draggable={false}
+            />
+          </div>
+
+          {/* Boss Name, HP Bar & Telegraphed Intent */}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate font-display text-[11.5px] font-extrabold text-[#F3E7D0]">
+                Der Eiserne Determinator
               </span>
-            )}
-            {streak >= 2 && (
-              <span className="border border-[#C89B3C] bg-[#241D14] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#E0B95F]">
-                {streak}×
+              <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#E0B95F]">
+                {Math.ceil(hud.enemyHp)}/{hud.enemyMaxHp}
               </span>
-            )}
+            </div>
+
+            <div className="mt-0.5 h-2 w-full border border-[#4A3F32] bg-[#0B0A09]">
+              <div
+                className="h-full bg-[#B02020] transition-all duration-150"
+                style={{ width: `${bossHpPct}%` }}
+              />
+            </div>
+
+            <div className="mt-0.5 flex items-center justify-between text-[9.5px]">
+              <span className="truncate font-mono font-bold text-[#F5B5B5]">
+                Absicht: {currentIntent.label}
+              </span>
+              {hud.furyActive && (
+                <span className="ml-1 flex shrink-0 items-center gap-0.5 bg-[#9E7526] px-1 font-display text-[8.5px] font-black text-[#14100B] uppercase">
+                  <Flame className="h-2.5 w-2.5" /> CRIT
+                </span>
+              )}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={onToggleAudio}
-            className="btn-forged btn-iron flex h-8 w-8 items-center justify-center"
+            className="btn-forged btn-iron flex h-8 w-8 shrink-0 items-center justify-center"
             aria-label="Ton umschalten"
           >
             {audioOn ? (
@@ -304,41 +373,139 @@ export const BossBattle: React.FC<BossBattleProps> = ({
           </button>
         </header>
 
-        {/* ── LIVING 60-FPS 2D MEDIEVAL CANVAS (~62% SCREEN HEIGHT) ────── */}
-        <div className="relative min-h-0 flex-[1.55] w-full">
+        {/* ══ ZONE 2: MITTELALTER-ARENA (<canvas>, ~42% HÖHE) ═══════════ */}
+        <section className="relative min-h-0 flex-1 w-full">
           <MedievalCanvas
             worldRef={worldRef}
-            slowMo={Boolean(grimoireTask)}
-            highlightLanes={selectedHandIdx !== null && !grimoireTask}
+            slowMo={false}
+            highlightLanes={selectedHandIdx !== null}
             onSelectLane={handleCanvasSelectLane}
             onHudSync={setHud}
             onAudioEvent={handleAudioEvent}
           />
-
-          {/* Subtle contextual deploy hint overlay above river */}
-          {selectedCardDef && !grimoireTask && (
-            <div className="pointer-events-none absolute left-1/2 top-[43%] -translate-x-1/2 whitespace-nowrap border-2 border-[#E0B95F] bg-[#14110E]/95 px-3 py-1 font-display text-[10.5px] font-bold text-[#F5E7C4] shadow-[2px_2px_0_#050404]">
-              {selectedCardDef.name}: Tippe auf <span className="text-[#E0B95F]">LINKS</span> oder{' '}
+          {selectedHandIdx !== null && (
+            <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap border-2 border-[#E0B95F] bg-[#14110E]/95 px-2.5 py-0.5 font-display text-[10px] font-bold text-[#F5E7C4] shadow-[2px_2px_0_#050404]">
+              {MEDIEVAL_CARDS[hand[selectedHandIdx]]?.name}: Tippe auf{' '}
+              <span className="text-[#E0B95F]">LINKS</span> oder{' '}
               <span className="text-[#E0B95F]">RECHTS</span>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* ── BOTTOM TACTICAL DOCK: MANA BAR + GRIMOIRE FORGE + 4-CARD HAND ── */}
-        <footer className="mt-1.5 space-y-2">
-          {/* Mana / Elixir Bar (0..10) + Grimoire Forge CTA */}
-          <div className="iron-panel flex items-center gap-2 px-2.5 py-1.5">
-            <div className="flex-1">
+        {/* ══ ZONE 3: INLINE MANA-SCHMIEDE (PERGAMENT-TAFEL) ════════════ */}
+        <section className="parchment-tablet shrink-0 space-y-1.5 px-2.5 py-2">
+          {/* Header with Normal (+3 Mana) | Klausur (+5 Mana & CRIT) Switch */}
+          <div className="flex items-center justify-between gap-1.5 border-b border-[#8A6D3B]/45 pb-1">
+            <span className="font-display text-[10px] font-black tracking-wider text-[#3A2914] uppercase">
+              Mana-Schmiede
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                id="btn-mode-normal"
+                onClick={() => handleSwitchMode('normal')}
+                className={`border px-1.5 py-0.5 font-mono text-[9px] font-extrabold transition ${
+                  examMode === 'normal'
+                    ? 'border-[#1C1611] bg-[#1C1611] text-[#E0B95F]'
+                    : 'border-[#8A6D3B]/60 bg-[#F4ECE0] text-[#5C4426]'
+                }`}
+              >
+                Normal +3
+              </button>
+              <button
+                type="button"
+                id="btn-mode-klausur"
+                onClick={() => handleSwitchMode('klausur')}
+                className={`border px-1.5 py-0.5 font-mono text-[9px] font-extrabold transition ${
+                  examMode === 'klausur'
+                    ? 'border-[#7D1515] bg-[#8C1616] text-[#FAF3E6]'
+                    : 'border-[#8A6D3B]/60 bg-[#F4ECE0] text-[#5C4426]'
+                }`}
+              >
+                Klausur +5 &amp; CRIT
+              </button>
+            </div>
+          </div>
+
+          {/* Prompt + Crisp KaTeX Formula */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate font-serif text-[12px] font-bold text-[#1C1611]">
+              {currentTask.prompt}
+            </p>
+            {streak >= 2 && (
+              <span className="shrink-0 bg-[#9E7526] px-1.5 py-0.2 font-mono text-[9px] font-black text-[#14100B]">
+                {streak}×
+              </span>
+            )}
+          </div>
+
+          <div className="no-scrollbar overflow-x-auto border border-[#8A6D3B]/65 bg-[#F6F0E4] px-2 py-1 text-center text-[12.5px] text-[#1C1611]">
+            <KaTeXMath latex={currentTask.formulaLatex} />
+          </div>
+
+          {/* 3s Wrong-Answer Cooldown Bar OR Clean 2x2 Answer Grid (NO hints!) */}
+          {cooldownMs > 0 ? (
+            <div className="space-y-1 border-2 border-[#9E1B1B] bg-[#2B1212] px-2.5 py-1.5 text-[#F5E6E6]">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="flex items-center gap-1 font-display font-extrabold text-[#E0B95F] uppercase">
-                  <Zap className="h-3.5 w-3.5 fill-[#9333EA] text-[#C084FC]" />
-                  Mana {manaInt} / 10
+                <span className="font-display font-bold text-[#F5B0B0] uppercase">
+                  Falsch · Cooldown {(cooldownMs / 1000).toFixed(1)}s
                 </span>
-                <span className="font-mono text-[9.5px] text-[#A89A86]">
-                  Nächste: {MEDIEVAL_CARDS[queue[0]]?.name}
-                </span>
+                <span className="font-mono text-[9.5px] text-[#E0B95F]">Im Review gespeichert</span>
               </div>
-              <div className="mt-1 grid grid-cols-10 gap-0.5">
+              <p className="truncate font-serif text-[11px] italic text-[#E8D5D5]">
+                {currentTask.explanationText}
+              </p>
+              <div className="h-1.5 w-full bg-[#120808]">
+                <div
+                  className="h-full bg-[#C93838] transition-all duration-100"
+                  style={{ width: `${(cooldownMs / 3000) * 100}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
+              {currentTask.options.map((opt) => {
+                const isChosen = answerFeedback?.chosenId === opt.id;
+                let cls = 'btn-parchment-opt';
+                if (answerFeedback) {
+                  if (opt.isCorrect) cls = 'border-2 border-[#2D5A3C] bg-[#2D5A3C] text-[#FAF3E6]';
+                  else if (isChosen) cls = 'border-2 border-[#9E1B1B] bg-[#9E1B1B] text-[#FAF3E6]';
+                }
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={Boolean(answerFeedback)}
+                    onClick={() => handleAnswerInlineMath(opt)}
+                    className={`btn-forged ${cls} no-scrollbar flex min-h-[36px] items-center justify-center overflow-x-auto px-1.5 py-1 text-[11px] font-bold`}
+                  >
+                    <KaTeXMath latex={opt.latex} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* ══ ZONE 4: STATUS-LEISTE & ILLUSTRIERTE 4-KARTEN-HAND + NEXT ═ */}
+        <footer className="shrink-0 space-y-1.5">
+          {/* Compact Player HP + Shield + 10-Segment Mana Bar */}
+          <div className="iron-panel flex items-center gap-2 px-2 py-1">
+            <span className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] font-extrabold text-[#F3E7D0]">
+              <Heart className="h-3.5 w-3.5 fill-[#9E1B1B] text-[#E05252]" />
+              {Math.ceil(hud.playerHp)}
+            </span>
+
+            <span className="flex shrink-0 items-center gap-0.5 border border-[#4D8A62] bg-[#172C1E] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-[#8ED6A6]">
+              <Shield className="h-2.5 w-2.5" />+{playerShield} S
+            </span>
+
+            <div className="flex flex-1 items-center gap-1.5">
+              <span className="flex shrink-0 items-center gap-0.5 font-mono text-[10px] font-black text-[#C084FC]">
+                <Zap className="h-3 w-3 fill-[#9333EA]" />
+                {manaInt}/10
+              </span>
+              <div className="grid flex-1 grid-cols-10 gap-[2px]">
                 {Array.from({ length: 10 }).map((_, i) => {
                   const fill = Math.max(0, Math.min(1, hud.mana - i));
                   return (
@@ -355,24 +522,10 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                 })}
               </div>
             </div>
-
-            <button
-              type="button"
-              id="btn-mana-forge"
-              disabled={Boolean(hud.winner)}
-              onClick={handleOpenManaForge}
-              className="btn-forged btn-bronze flex shrink-0 items-center gap-1.5 px-2.5 py-2 font-display text-[10.5px] font-black tracking-wide uppercase"
-            >
-              <ScrollText className="h-4 w-4 text-[#1C1611]" />
-              <div className="text-left leading-tight">
-                <div>Mana</div>
-                <div className="font-mono text-[9px] font-extrabold">+4 · Buff</div>
-              </div>
-            </button>
           </div>
 
-          {/* Physical Fanned 4-Card Medieval Hand */}
-          <div className="grid grid-cols-4 gap-1.5 px-0.5 pt-1">
+          {/* 4 Illustrated Cards + 1 Compact NEXT Preview */}
+          <div className="grid grid-cols-[repeat(4,minmax(0,1fr))_48px] gap-1 pt-0.5">
             {hand.map((cardId, idx) => {
               const def = MEDIEVAL_CARDS[cardId];
               return (
@@ -386,115 +539,11 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                 />
               );
             })}
+            <MedievalCard cardId={queue[0] ?? 'ritter'} compactNext />
           </div>
         </footer>
 
-        {/* ── GRIMOIRE MATH FORGE OVERLAY (15% BULLET-TIME ON CANVAS!) ──── */}
-        <AnimatePresence>
-          {grimoireTask && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-3"
-            >
-              <motion.div
-                initial={{ scale: 0.92, y: 18 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.94, y: 12 }}
-                className="parchment-tablet w-full max-w-[390px] space-y-2.5 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-[#8A6D3B]/50 pb-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="bg-[#1C1611] px-2 py-0.5 font-display text-[10px] font-bold tracking-wider text-[#E0B95F] uppercase">
-                      Grimoire · Zeitlupe 15%
-                    </span>
-                    <span className="font-mono text-[10px] font-bold text-[#5C4426]">
-                      {grimoireTask.categoryBadge}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGrimoireTask(null);
-                      setMathFeedback(null);
-                    }}
-                    className="flex h-6 w-6 items-center justify-center border border-[#8A6D3B] bg-[#F5ECD9] text-[#5C4426]"
-                    aria-label="Schließen"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <p className="font-serif text-sm font-bold leading-snug text-[#1C1611]">
-                  {grimoireTask.prompt}
-                </p>
-
-                <div className="no-scrollbar overflow-x-auto border border-[#8A6D3B]/70 bg-[#F6F0E4] px-2.5 py-2.5 text-center text-sm text-[#1C1611]">
-                  <KaTeXMath latex={grimoireTask.formulaLatex} />
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {grimoireTask.options.map((opt) => {
-                    const isChosen = mathFeedback?.chosenId === opt.id;
-                    let cls = 'btn-parchment-opt';
-                    if (mathFeedback) {
-                      if (opt.isCorrect) cls = 'border-2 border-[#2D5A3C] bg-[#2D5A3C] text-[#FAF3E6]';
-                      else if (isChosen) cls = 'border-2 border-[#9E1B1B] bg-[#9E1B1B] text-[#FAF3E6]';
-                    }
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={Boolean(mathFeedback)}
-                        onClick={() => handleAnswerMath(opt)}
-                        className={`btn-forged ${cls} no-scrollbar flex min-h-[46px] items-center justify-center overflow-x-auto px-1.5 py-1.5 text-[11px] font-bold`}
-                      >
-                        <KaTeXMath latex={opt.latex} />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {mathFeedback && (
-                  <div
-                    className={`space-y-2 border-2 p-2.5 text-xs ${
-                      mathFeedback.correct
-                        ? 'border-[#2D5A3C] bg-[#182E1F] text-[#D7F3E0]'
-                        : 'border-[#9E1B1B] bg-[#2B1212] text-[#F5E6E6]'
-                    }`}
-                  >
-                    {mathFeedback.correct ? (
-                      <div className="flex items-center gap-1.5 font-display font-bold text-[#8ED6A6] uppercase">
-                        <Sparkles className="h-4 w-4 text-[#E0B95F]" />
-                        +4 Mana & Kampfrausch (+35% ATK) geschmiedet!
-                      </div>
-                    ) : (
-                      <>
-                        <p className="font-serif font-semibold leading-snug">
-                          <strong className="font-display text-[#E05252] uppercase">Falsch: </strong>
-                          {grimoireTask.explanationText}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGrimoireTask(null);
-                            setMathFeedback(null);
-                          }}
-                          className="btn-forged btn-blood w-full py-2 font-display text-xs font-bold tracking-wider uppercase"
-                        >
-                          Zurück zur Schlacht
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* ── POST-BATTLE DEBRIEF MODAL (VICTORY / DEFEAT + RECHENWEGE) ── */}
+        {/* ══ POST-MATCH REVIEW MODAL (BILANZ + KATEX RECHENWEGE) ═══════ */}
         <AnimatePresence>
           {hud.winner && (
             <motion.div
@@ -521,11 +570,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                   <h2 className="mt-2 font-display text-2xl font-black tracking-wider text-[#F3E7D0] uppercase">
                     {hud.winner === 'player' ? 'FESTUNG EROBERT!' : 'BURG GEFALLEN'}
                   </h2>
-                  <p className="text-xs italic text-[#B5A792]">
-                    {hud.winner === 'player'
-                      ? 'Deine Truppen haben die feindliche Festung gestürmt.'
-                      : 'Die feindliche Horde hat dein Burgtor durchbrochen.'}
-                  </p>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-1.5 border border-[#4A3F32] bg-[#0F0D0C] p-1">
@@ -580,72 +624,66 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {orderedLogs.length === 0 ? (
-                        <p className="py-4 text-center text-xs italic text-[#A89A86]">
-                          Du hast in dieser Schlacht noch keine Mana-Aufgabe geschmiedet.
-                        </p>
-                      ) : (
-                        orderedLogs.map((entry) => {
-                          const isOpen = expandedId === entry.id;
-                          return (
-                            <div
-                              key={entry.id}
-                              className={`border-2 p-2.5 ${
-                                entry.solved
-                                  ? 'border-[#3A6B4A] bg-[#142018]'
-                                  : 'border-[#8C1C1C] bg-[#241111]'
-                              }`}
+                      {orderedLogs.map((entry) => {
+                        const isOpen = expandedId === entry.id;
+                        return (
+                          <div
+                            key={entry.id}
+                            className={`border-2 p-2.5 ${
+                              entry.solved
+                                ? 'border-[#3A6B4A] bg-[#142018]'
+                                : 'border-[#8C1C1C] bg-[#241111]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedId((cur) => (cur === entry.id ? null : entry.id))
+                              }
+                              className="flex w-full items-center justify-between gap-2 text-left"
                             >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedId((cur) => (cur === entry.id ? null : entry.id))
-                                }
-                                className="flex w-full items-center justify-between gap-2 text-left"
-                              >
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                  {entry.solved ? (
-                                    <Check className="h-4 w-4 shrink-0 text-[#69B582]" />
-                                  ) : (
-                                    <X className="h-4 w-4 shrink-0 text-[#E05252]" />
-                                  )}
-                                  <div className="truncate">
-                                    <div className="truncate font-display text-xs font-bold text-[#F3E7D0]">
-                                      {entry.diagnosticTag}
-                                    </div>
-                                    <div className="truncate text-[11px] text-[#B5A792]">
-                                      {entry.prompt}
-                                    </div>
-                                  </div>
-                                </div>
-                                {isOpen ? (
-                                  <ChevronUp className="h-4 w-4 shrink-0 text-[#C89B3C]" />
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                {entry.solved ? (
+                                  <Check className="h-4 w-4 shrink-0 text-[#69B582]" />
                                 ) : (
-                                  <ChevronDown className="h-4 w-4 shrink-0 text-[#C89B3C]" />
+                                  <X className="h-4 w-4 shrink-0 text-[#E05252]" />
                                 )}
-                              </button>
-                              {isOpen && (
-                                <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2">
-                                  <div className="parchment-tablet no-scrollbar overflow-x-auto p-2 text-center text-xs">
-                                    <KaTeXMath latex={entry.formulaLatex} />
+                                <div className="truncate">
+                                  <div className="truncate font-display text-xs font-bold text-[#F3E7D0]">
+                                    {entry.diagnosticTag}
                                   </div>
-                                  {entry.solutionSteps.map((step, i) => (
-                                    <div
-                                      key={i}
-                                      className="no-scrollbar overflow-x-auto border border-[#4A3F32] bg-[#12100E] px-2 py-1 text-[11px] text-[#E8DFCE]"
-                                    >
-                                      <span className="mr-1.5 font-mono text-[10px] font-bold text-[#C89B3C]">
-                                        {i + 1}.
-                                      </span>
-                                      <KaTeXMath latex={step} />
-                                    </div>
-                                  ))}
+                                  <div className="truncate text-[11px] text-[#B5A792]">
+                                    {entry.prompt}
+                                  </div>
                                 </div>
+                              </div>
+                              {isOpen ? (
+                                <ChevronUp className="h-4 w-4 shrink-0 text-[#C89B3C]" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4 shrink-0 text-[#C89B3C]" />
                               )}
-                            </div>
-                          );
-                        })
-                      )}
+                            </button>
+                            {isOpen && (
+                              <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2">
+                                <div className="parchment-tablet no-scrollbar overflow-x-auto p-2 text-center text-xs">
+                                  <KaTeXMath latex={entry.formulaLatex} />
+                                </div>
+                                {entry.solutionSteps.map((step, i) => (
+                                  <div
+                                    key={i}
+                                    className="no-scrollbar overflow-x-auto border border-[#4A3F32] bg-[#12100E] px-2 py-1 text-[11px] text-[#E8DFCE]"
+                                  >
+                                    <span className="mr-1.5 font-mono text-[10px] font-bold text-[#C89B3C]">
+                                      {i + 1}.
+                                    </span>
+                                    <KaTeXMath latex={step} />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

@@ -2,6 +2,7 @@ import { determinant3x3, type Mat3 } from './linalg';
 import type { MathTaskOption, TaskTopic } from './taskGenerator';
 
 export type ExamDiscipline = 'linalg' | 'analysis' | 'mixed';
+export type ExamDifficultyMode = 'normal' | 'klausur';
 
 export interface ExamTask {
   id: string;
@@ -19,11 +20,11 @@ export interface ExamTask {
 }
 
 /**
- * Rolling anti-repeat memory of the last 20 generated task signatures & templates.
+ * Rolling anti-repeat ring buffer of the last 25 generated task signatures & templates.
  */
 const RECENT_SIGNATURES: string[] = [];
 const RECENT_TEMPLATES: string[] = [];
-const MAX_HISTORY = 20;
+const MAX_HISTORY = 25;
 
 export function resetExamHistory(): void {
   RECENT_SIGNATURES.length = 0;
@@ -661,14 +662,35 @@ const ANALYSIS_GENERATORS = [
   genAnInflectionCubic,
 ];
 
+const NORMAL_GENERATORS = [
+  genLaEigenNonTriangular,
+  genLaBasisCoords,
+  genLaRankKernel,
+  genAnSeriesConvergence,
+  genAnParamContinuity,
+  genAnInflectionCubic,
+];
+
+const KLAUSUR_GENERATORS = [
+  genLaDet3Param,
+  genLaLinDepParam,
+  genLaDet3Value,
+  genLaRankKernel,
+  genAnLimit00,
+  genAnLimitInfDiff,
+  genAnDerivComposite,
+  genAnSeriesConvergence,
+];
+
 /**
  * Generates a fresh, hard university exam problem while strictly avoiding any
- * signature from the last 20 tasks and avoiding back-to-back template repeats.
+ * signature from the last 25 tasks and avoiding back-to-back template repeats.
  */
 export function generateAntiRepeatExamTask(
   discipline: ExamDiscipline = 'mixed',
   preferredTag?: string,
   rng: () => number = Math.random,
+  mode: ExamDifficultyMode = 'klausur',
 ): ExamTask {
   // Targeted Grimoire weakness drill
   if (preferredTag) {
@@ -693,19 +715,21 @@ export function generateAntiRepeatExamTask(
     }
   }
 
-  const pool =
+  const basePool =
     discipline === 'linalg'
       ? LINALG_GENERATORS
       : discipline === 'analysis'
         ? ANALYSIS_GENERATORS
-        : [...LINALG_GENERATORS, ...ANALYSIS_GENERATORS];
+        : mode === 'normal'
+          ? NORMAL_GENERATORS
+          : KLAUSUR_GENERATORS;
 
   const lastTwoTemplates = RECENT_TEMPLATES.slice(-2);
 
-  // Try up to 24 draws to guarantee fresh template + unseen signature in last 20 tasks
+  // Try up to 30 draws to guarantee fresh template + unseen signature in last 25 tasks
   let chosen: ExamTask | null = null;
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const gen = pick(pool, rng);
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const gen = pick(basePool, rng);
     const candidate = gen(rng);
     const templateFresh = !lastTwoTemplates.includes(candidate.templateId);
     const sigFresh = !RECENT_SIGNATURES.includes(candidate.signature);
@@ -719,7 +743,7 @@ export function generateAntiRepeatExamTask(
   }
 
   if (!chosen) {
-    chosen = pick(pool, rng)(rng);
+    chosen = pick(basePool, rng)(rng);
   }
 
   recordTaskInHistory(chosen);

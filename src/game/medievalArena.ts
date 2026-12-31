@@ -210,6 +210,7 @@ export interface MedievalArenaWorld {
   elapsed: number;
   playerCastleHp: number;
   playerCastleMaxHp: number;
+  playerShield: number;
   enemyCastleHp: number;
   enemyCastleMaxHp: number;
   playerCastleFlash: number;
@@ -243,6 +244,7 @@ export function createMedievalWorld(bossMaxHp = 320): MedievalArenaWorld {
     elapsed: 0,
     playerCastleHp: 260,
     playerCastleMaxHp: 260,
+    playerShield: 12,
     enemyCastleHp: bossMaxHp,
     enemyCastleMaxHp: bossMaxHp,
     playerCastleFlash: 0,
@@ -463,19 +465,29 @@ export function playMedievalCard(
   return false;
 }
 
-export function grantMathForgeReward(world: MedievalArenaWorld): void {
-  world.mana = Math.min(world.maxMana, world.mana + 4);
-  world.furyTimer = 6.5;
+export function grantMathForgeReward(
+  world: MedievalArenaWorld,
+  manaAmount = 3,
+  grantCrit = false,
+  shieldGain = 0,
+): void {
+  world.mana = Math.min(world.maxMana, world.mana + manaAmount);
+  if (grantCrit) {
+    world.furyTimer = 6.5;
+  }
+  if (shieldGain > 0) {
+    world.playerShield = Math.min(40, world.playerShield + shieldGain);
+  }
   world.floatingTexts.push({
     x: WORLD_W / 2,
     y: PLAYER_CASTLE_Y - 58,
-    text: '+4 MANA · KAMPFRAUSCH!',
-    color: '#F5C44E',
-    life: 1.35,
-    maxLife: 1.35,
+    text: grantCrit ? `+${manaAmount} MANA · CRIT!` : `+${manaAmount} MANA`,
+    color: grantCrit ? '#F5C44E' : '#C084FC',
+    life: 1.2,
+    maxLife: 1.2,
     large: true,
   });
-  spawnParticles(world, WORLD_W / 2, PLAYER_CASTLE_Y - 30, '#E0B95F', 18);
+  spawnParticles(world, WORLD_W / 2, PLAYER_CASTLE_Y - 30, grantCrit ? '#E0B95F' : '#A855F7', 16);
 }
 
 function applyDamageToUnit(
