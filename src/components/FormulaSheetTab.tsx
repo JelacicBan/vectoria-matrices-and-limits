@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
-import { BookOpen, CheckCircle2, Coins, GraduationCap, Sparkles, Target } from 'lucide-react';
+import { BookOpen, Check, Flame, ScrollText, Target } from 'lucide-react';
 import { triggerHaptic } from '../audio/haptics';
 import { sfx } from '../audio/sfx';
-import {
-  generateTieredExamTask,
-  type MathTask,
-  type MathTaskOption,
-} from '../math/taskGenerator';
+import { generateBossMathTask, type BossMathTask } from '../math/bossMath';
+import type { MathTaskOption } from '../math/taskGenerator';
 import { KaTeXMath } from './KaTeXMath';
 
 interface FormulaCard {
@@ -17,86 +14,59 @@ interface FormulaCard {
 }
 
 const FORMULAS: FormulaCard[] = [
-  // ── LINEARE ALGEBRA 1 ──────────────────────────────────────
   {
     discipline: 'linalg',
-    title: '2×2 Determinante & Invertierbarkeit',
-    latex: '\\det\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix} = ad - bc \\neq 0 \\iff \\exists\\, A^{-1}',
-    tip: 'Ist det(A) = 0, kollabiert die Fläche auf 0 — die Matrix ist NICHT invertierbar.',
-  },
-  {
-    discipline: 'linalg',
-    title: 'Dreiecksmatrix (Determinante & Eigenwerte)',
-    latex: '\\det\\begin{pmatrix}\\lambda_1 & *\\\\ 0 & \\lambda_2\\end{pmatrix} = \\lambda_1\\lambda_2',
-    tip: 'Bei oberen/unteren Dreiecksmatrizen stehen alle Eigenwerte direkt auf der Hauptdiagonale!',
+    title: '3×3-Determinante (Laplace / Sarrus)',
+    latex: '\\det(A) = \\sum_{j=1}^3 (-1)^{1+j} a_{1j}\\det(A_{1j}) \\neq 0 \\iff \\exists\\, A^{-1}',
+    tip: 'Entwickle immer nach der Zeile oder Spalte mit den meisten Nullen. Achtung: det(A+B) ≠ det(A)+det(B)!',
   },
   {
     discipline: 'linalg',
     title: 'Dimensionssatz (Rang + Kern)',
-    latex: '\\dim\\ker(A) + \\mathrm{rg}(A) = n',
-    tip: 'n ist die Spaltenzahl. Linear abhängige Zeilen reduzieren den Rang.',
+    latex: '\\dim\\ker(A) + \\mathrm{rg}(A) = n \\quad (A \\in \\mathbb{R}^{m\\times n})',
+    tip: 'Entscheidend ist die Spaltenanzahl n, nicht m. Jede Nullzeile nach Gauß reduziert den Rang.',
   },
   {
     discipline: 'linalg',
-    title: 'Skalarprodukt & Orthogonalität',
-    latex: '\\langle u, v \\rangle = u_1 v_1 + u_2 v_2 = 0 \\iff u \\perp v',
-    tip: 'Stehen zwei Vektoren im 90°-Winkel aufeinander, ist ihr Skalarprodukt genau 0.',
+    title: 'Eigenwerte, Spur & Determinante',
+    latex: '\\chi_A(\\lambda) = \\lambda^2 - \\mathrm{tr}(A)\\lambda + \\det(A) = 0',
+    tip: 'λ = 0 ist genau dann Eigenwert, wenn A singulär ist (det(A) = 0).',
   },
   {
     discipline: 'linalg',
-    title: 'Eigenwert-Gleichung & Spur',
-    latex: 'Av = \\lambda v,\\quad \\mathrm{tr}(A) = \\sum \\lambda_i,\\quad \\det(A) = \\prod \\lambda_i',
-    tip: 'Schnell-Check in der Klausur: Summe der Eigenwerte = Spur, Produkt = Determinante!',
-  },
-  {
-    discipline: 'linalg',
-    title: 'Rechenregeln für Matrizen',
-    latex: '\\det(AB) = \\det(A)\\det(B),\\quad \\det(A^T) = \\det(A)',
-    tip: 'Achtung: Im Allgemeinen gilt A · B ≠ B · A (nicht kommutativ!).',
-  },
-
-  // ── ANALYSIS 1 ─────────────────────────────────────────────
-  {
-    discipline: 'analysis',
-    title: 'Geometrische Reihe',
-    latex: '\\sum_{k=0}^{\\infty} a\\,q^k = \\frac{a}{1-q} \\quad (|q| < 1)',
-    tip: 'Konvergiert genau für |q| < 1. Die harmonische Reihe Σ 1/n divergiert!',
+    title: 'Matrizen-Nullteiler & Nilpotenz',
+    latex: 'A B = 0 \\not\\Rightarrow (A = 0 \\lor B = 0),\\quad \\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}^2 = 0',
+    tip: 'Kürzen (AB = AC ⇒ B = C) ist nur erlaubt, wenn A invertierbar ist!',
   },
   {
     discipline: 'analysis',
-    title: 'Monotoniekriterium für Folgen',
-    latex: 'a_n \\uparrow \\;\\land\\; a_n \\le M \\implies \\exists \\lim_{n\\to\\infty} a_n',
-    tip: 'Jede monoton wachsende und nach oben beschränkte Folge konvergiert.',
+    title: "Regel von L'Hôpital (Strenge Prüfung)",
+    latex: '\\lim_{x\\to x_0} \\frac{f(x)}{g(x)} = \\lim_{x\\to x_0} \\frac{f\'(x)}{g\'(x)} \\quad \\text{nur bei } \\frac{0}{0},\\; \\frac{\\infty}{\\infty}',
+    tip: 'Prüfe vor JEDER Anwendung erneut auf 0/0 oder ∞/∞ — sonst liefert L’Hôpital ein falsches Ergebnis!',
   },
   {
     discipline: 'analysis',
-    title: 'Zwischenwertsatz (ZWS)',
-    latex: 'f \\text{ stetig},\\; f(a) < 0 < f(b) \\implies \\exists\\, c \\in (a,b): f(c)=0',
-    tip: 'Vorzeichenwechsel bei stetiger Funktion garantiert eine Nullstelle dazwischen.',
+    title: 'Zwischenwertsatz & Stetigkeit',
+    latex: 'f \\in C([a,b]),\\; f(a)\\cdot f(b) < 0 \\implies \\exists\\, c\\in(a,b): f(c)=0',
+    tip: 'Polstellen wie 1/x auf [−1,1] verletzen die Stetigkeit auf dem Intervall. |x| ist stetig, aber nicht diffbar bei 0.',
   },
   {
     discipline: 'analysis',
-    title: 'Ableitung, Kettenregel & Extrema',
-    latex: "(g\\circ f)'(x) = g'(f(x))\\cdot f'(x),\\quad f'(x^*) = 0",
-    tip: 'Jede differenzierbare Funktion ist stetig (aber |x| ist stetig und nicht diffbar!).',
+    title: 'Quotienten- & Leibniz-Kriterium',
+    latex: 'q = \\lim_{n\\to\\infty}\\left|\\frac{a_{n+1}}{a_n}\\right| < 1 \\implies \\sum a_n \\text{ abs. konv.}',
+    tip: 'Nullfolge (a_n → 0) ist nur NOTWENDIG, nicht hinreichend (Gegenbeispiel: harmonische Reihe Σ 1/n).',
   },
   {
     discipline: 'analysis',
-    title: "Regel von L'Hôpital (0/0 oder ∞/∞)",
-    latex: "\\lim_{x\\to x_0} \\frac{f(x)}{g(x)} = \\lim_{x\\to x_0} \\frac{f'(x)}{g'(x)}",
-    tip: 'Merke: sin(kx)/x → k und (e^(kx) − 1)/x → k für x → 0!',
-  },
-  {
-    discipline: 'analysis',
-    title: 'Euler-Identität',
-    latex: 'e^{i\\pi} + 1 = 0',
-    tip: 'Folgt aus e^(ix) = cos(x) + i·sin(x) für x = π.',
+    title: 'Produkt-, Kettenregel & Extrema',
+    latex: "(u\\cdot v)' = u'v + uv',\\quad f'(x_0)=0 \\land f''(x_0) > 0 \\implies \\text{Min}",
+    tip: 'Vergiss niemals die innere Ableitung bei e^(ax) oder sin(ax²)!',
   },
 ];
 
 interface FormulaSheetTabProps {
   weaknessLog?: Record<string, number>;
-  onCrackWeakness?: (tag: string, goldReward: number) => void;
+  onCrackWeakness?: (tag: string) => void;
 }
 
 export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
@@ -104,13 +74,9 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
   onCrackWeakness,
 }) => {
   const [filter, setFilter] = useState<'all' | 'linalg' | 'analysis'>('all');
-  const [activeDrillTag, setActiveDrillTag] = useState<string | null>(null);
-  const [drillTask, setDrillTask] = useState<MathTask | null>(null);
-  const [drillFeedback, setDrillFeedback] = useState<{
-    correct: boolean;
-    chosenId: string;
-    goldEarned: number;
-  } | null>(null);
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [drillTask, setDrillTask] = useState<BossMathTask | null>(null);
+  const [feedback, setFeedback] = useState<{ chosenId: string; correct: boolean } | null>(null);
 
   const weaknessEntries = Object.entries(weaknessLog)
     .filter(([, count]) => count > 0)
@@ -119,143 +85,149 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
   const startDrill = (tag?: string) => {
     sfx.playCardSnap();
     triggerHaptic('tap');
-    const task = generateTieredExamTask('exam', tag);
-    setActiveDrillTag(tag ?? task.diagnosticTag ?? 'Klausur-Drill');
+    const tier = tag ? 2 : 3;
+    const task = generateBossMathTask(tier, 'mixed', tag);
+    setActiveTag(tag ?? task.diagnosticTag);
     setDrillTask(task);
-    setDrillFeedback(null);
+    setFeedback(null);
   };
 
-  const handleDrillAnswer = (opt: MathTaskOption) => {
-    if (!drillTask || drillFeedback) return;
+  const handleAnswer = (opt: MathTaskOption) => {
+    if (!drillTask || feedback) return;
     const correct = opt.isCorrect;
+    setFeedback({ chosenId: opt.id, correct });
     if (correct) {
       sfx.playConvergenceChime();
       triggerHaptic('crit');
-      const reward = 25;
-      if (activeDrillTag && onCrackWeakness) {
-        onCrackWeakness(activeDrillTag, reward);
+      if (activeTag && onCrackWeakness) {
+        onCrackWeakness(activeTag);
       }
-      setDrillFeedback({ correct: true, chosenId: opt.id, goldEarned: reward });
     } else {
       sfx.playSingularBuzz();
       triggerHaptic('error');
-      setDrillFeedback({ correct: false, chosenId: opt.id, goldEarned: 0 });
     }
   };
 
   const shown = filter === 'all' ? FORMULAS : FORMULAS.filter((f) => f.discipline === filter);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 py-3.5">
-      {/* ── SCHWACHSTELLEN-DRILL (TARGETED KLAUSUR TRAINING) ───────── */}
-      <div className="app-surface rounded-3xl border-2 border-[#E9D5FF] bg-gradient-to-b from-[#FAF5FF] to-white p-3.5">
+    <div className="flex h-full flex-col gap-3 overflow-y-auto px-3.5 py-3">
+      {/* ── SCHWACHSTELLEN-DRILL (VERFEHLTE KLAUSUR-AUFGABEN) ──────── */}
+      <div className="iron-panel-blood p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Target className="h-4 w-4 text-[#9333EA]" />
-            <span className="font-display text-sm font-extrabold text-[#0F172A]">
-              Schwachstellen-Drill
+            <Target className="h-4 w-4 text-[#E05252]" />
+            <span className="font-display text-xs font-extrabold tracking-wider text-[#F3E7D0] uppercase">
+              Grimoire · Schwachstellen
             </span>
           </div>
-          <span className="flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#B45309]">
-            <Coins className="h-3 w-3" /> +25 Gold
+          <span className="font-mono text-[10px] font-bold text-[#E0B95F]">
+            {weaknessEntries.length} offen
           </span>
         </div>
 
         {drillTask ? (
           <div className="mt-2.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-[#9333EA] px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-white">
-                {activeDrillTag}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrillTask(null);
-                  setDrillFeedback(null);
-                }}
-                className="font-display text-[11px] font-bold text-[#64748B] hover:text-[#0F172A]"
-              >
-                Schließen
-              </button>
-            </div>
+            <div className="parchment-tablet space-y-2 p-3">
+              <div className="flex items-center justify-between gap-2 border-b border-[#8A6D3B]/45 pb-1">
+                <span className="bg-[#1C1611] px-2 py-0.5 font-mono text-[10px] font-bold text-[#E0B95F]">
+                  {activeTag}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrillTask(null);
+                    setFeedback(null);
+                  }}
+                  className="font-display text-[10px] font-bold text-[#5C4426] uppercase hover:text-[#1C1611]"
+                >
+                  Schließen
+                </button>
+              </div>
 
-            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-3 text-center">
-              <p className="font-display text-xs font-extrabold text-[#0F172A]">
+              <p className="font-serif text-sm font-bold leading-snug text-[#1C1611]">
                 {drillTask.prompt}
               </p>
-              <div className="mt-1.5 overflow-x-auto text-sm text-[#0F172A]">
+
+              <div className="no-scrollbar overflow-x-auto border border-[#8A6D3B]/60 bg-[#F6F0E4] px-2.5 py-2 text-center text-sm text-[#1C1611]">
                 <KaTeXMath latex={drillTask.formulaLatex} />
+              </div>
+
+              {drillTask.proofLines && drillTask.proofLines.length > 0 && (
+                <div className="space-y-1 border border-[#8A6D3B]/60 bg-[#F3EBD9] p-2">
+                  {drillTask.proofLines.map((line, idx) => (
+                    <div key={idx} className="no-scrollbar overflow-x-auto text-[11.5px] text-[#1C1611]">
+                      <KaTeXMath latex={line} />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {drillTask.options.map((opt) => {
+                  const isChosen = feedback?.chosenId === opt.id;
+                  let cls = 'btn-parchment-opt';
+                  if (feedback) {
+                    if (opt.isCorrect) cls = 'border-2 border-[#2D5A3C] bg-[#2D5A3C] text-[#FAF3E6]';
+                    else if (isChosen) cls = 'border-2 border-[#9E1B1B] bg-[#9E1B1B] text-[#FAF3E6]';
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={Boolean(feedback)}
+                      onClick={() => handleAnswer(opt)}
+                      className={`btn-forged ${cls} no-scrollbar flex min-h-[42px] items-center justify-center overflow-x-auto px-1.5 py-1.5 text-[11px] font-bold`}
+                    >
+                      <KaTeXMath latex={opt.latex} />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              {drillTask.options.map((opt) => {
-                const isChosen = drillFeedback?.chosenId === opt.id;
-                let cls = 'btn-3d-white text-[#0F172A]';
-                if (drillFeedback) {
-                  if (opt.isCorrect) cls = 'btn-3d-green text-white';
-                  else if (isChosen) cls = 'btn-3d-red text-white';
-                }
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={Boolean(drillFeedback)}
-                    onClick={() => handleDrillAnswer(opt)}
-                    className={`btn-3d ${cls} flex min-h-[42px] items-center justify-center rounded-xl px-2 py-1.5 text-xs font-extrabold`}
-                  >
-                    <KaTeXMath latex={opt.latex} />
-                  </button>
-                );
-              })}
-            </div>
-
-            {drillFeedback && (
-              <div className="space-y-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+            {feedback && (
+              <div className="iron-panel space-y-2 p-2.5">
                 <div
-                  className={`flex items-center gap-1.5 font-display text-xs font-extrabold ${
-                    drillFeedback.correct ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                  className={`flex items-center gap-1.5 font-display text-xs font-bold uppercase ${
+                    feedback.correct ? 'text-[#69B582]' : 'text-[#E05252]'
                   }`}
                 >
-                  {drillFeedback.correct ? (
+                  {feedback.correct ? (
                     <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Schwachstelle geknackt! +{drillFeedback.goldEarned} Gold erhalten.
+                      <Check className="h-4 w-4" /> Schwachstelle gemeistert!
                     </>
                   ) : (
-                    <span>Noch nicht ganz — schau dir den Rechenweg an:</span>
+                    <span>Rechenweg studieren:</span>
                   )}
                 </div>
-
-                {/* Full KaTeX Solution Steps */}
                 <div className="space-y-1">
-                  {(drillTask.solutionSteps ?? [drillTask.explanationLatex]).map((step, i) => (
+                  {drillTask.solutionSteps.map((step, i) => (
                     <div
                       key={i}
-                      className="overflow-x-auto rounded-lg bg-white px-2 py-1 text-[11px] text-[#0F172A] border border-[#E2E8F0]"
+                      className="overflow-x-auto border border-[#4A3F32] bg-[#12100E] px-2 py-1 text-[11px] text-[#E8DFCE]"
                     >
-                      <span className="mr-1.5 font-mono text-[10px] font-extrabold text-[#9333EA]">
+                      <span className="mr-1.5 font-mono text-[10px] font-bold text-[#C89B3C]">
                         {i + 1}.
                       </span>
                       <KaTeXMath latex={step} />
                     </div>
                   ))}
                 </div>
-
                 <button
                   type="button"
-                  onClick={() => startDrill(activeDrillTag ?? undefined)}
-                  className="btn-3d btn-3d-violet w-full rounded-xl py-2 font-display text-xs font-extrabold"
+                  onClick={() => startDrill(activeTag ?? undefined)}
+                  className="btn-forged btn-bronze w-full py-2 font-display text-xs font-extrabold tracking-wider uppercase"
                 >
-                  Nächste Aufgabe üben
+                  Nächste Aufgabe
                 </button>
               </div>
             )}
           </div>
         ) : weaknessEntries.length > 0 ? (
-          <div className="mt-2.5 space-y-2">
-            <p className="text-[11px] font-semibold text-[#475569]">
-              Verfehlte Klausur-Themen aus deinen Duellen — knacke sie gezielt für Bonus-Gold:
+          <div className="mt-2 space-y-2">
+            <p className="text-xs italic text-[#D6C2C2]">
+              Tippe auf eine verfehlte Klausur-Falle, um sie direkt mit vollem Rechenweg nachzurechnen:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {weaknessEntries.map(([tag, count]) => (
@@ -263,11 +235,11 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
                   key={tag}
                   type="button"
                   onClick={() => startDrill(tag)}
-                  className="btn-3d btn-3d-white flex items-center gap-1.5 rounded-xl border-[#FECACA] bg-[#FFF1F2] px-2.5 py-1.5 font-display text-xs font-extrabold text-[#991B1B]"
+                  className="btn-forged btn-blood flex items-center gap-1.5 px-2.5 py-1.5 font-display text-[11px] font-bold"
                 >
-                  <GraduationCap className="h-3.5 w-3.5 text-[#DC2626]" />
+                  <Flame className="h-3 w-3 text-[#F7B5B5]" />
                   <span>{tag}</span>
-                  <span className="rounded-full bg-[#EF4444] px-1.5 py-0.2 font-mono text-[9.5px] text-white">
+                  <span className="border border-white/30 bg-black/30 px-1 font-mono text-[9.5px]">
                     ×{count}
                   </span>
                 </button>
@@ -275,26 +247,27 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
             </div>
           </div>
         ) : (
-          <div className="mt-2.5 flex items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold text-[#475569]">
-              Aktuell keine offenen Schwachstellen! Starte einen freien Klausur-Drill für +25 Gold.
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="text-xs italic text-[#C7B9A3]">
+              Keine offenen Schwachstellen vermerkt. Fordere eine zufällige Klausur-Falle heraus:
             </p>
             <button
               type="button"
+              id="btn-grimoire-drill"
               onClick={() => startDrill()}
-              className="btn-3d btn-3d-violet flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 font-display text-xs font-extrabold"
+              className="btn-forged btn-bronze flex shrink-0 items-center gap-1 px-3 py-2 font-display text-[11px] font-extrabold uppercase"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Drill
+              <ScrollText className="h-3.5 w-3.5" />
+              Üben
             </button>
           </div>
         )}
       </div>
 
       {/* ── FORMELSAMMLUNG ─────────────────────────────────────────── */}
-      <div className="app-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2.5">
-        <span className="flex items-center gap-1.5 font-display text-sm font-extrabold text-[#0F172A]">
-          <BookOpen className="h-4 w-4 text-[#9333EA]" /> Formelsammlung
+      <div className="iron-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <span className="flex items-center gap-1.5 font-display text-xs font-extrabold tracking-wider text-[#E0B95F] uppercase">
+          <BookOpen className="h-4 w-4" /> Kodex der Sätze
         </span>
         <div className="flex shrink-0 gap-1">
           {(['all', 'linalg', 'analysis'] as const).map((f) => (
@@ -302,10 +275,10 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`rounded-xl px-2 py-1 font-display text-[11px] font-extrabold transition ${
+              className={`border px-2 py-0.5 font-display text-[10px] font-bold uppercase transition ${
                 filter === f
-                  ? 'bg-[#1CB0F6] text-white shadow-sm'
-                  : 'bg-[#F1F5F9] text-[#64748B]'
+                  ? 'border-[#E0B95F] bg-[#9E7526] text-[#14100B]'
+                  : 'border-[#4A3F32] bg-[#12100E] text-[#A89A86]'
               }`}
             >
               {f === 'all' ? 'Alle' : f === 'linalg' ? 'LinAlg' : 'Analysis'}
@@ -316,26 +289,25 @@ export const FormulaSheetTab: React.FC<FormulaSheetTabProps> = ({
 
       <div className="space-y-2.5 pb-2">
         {shown.map((card) => (
-          <div
-            key={card.title}
-            className="app-surface rounded-2xl p-3"
-          >
+          <div key={card.title} className="iron-panel p-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-display text-xs font-extrabold text-[#0F172A]">
+              <h4 className="font-display text-xs font-bold text-[#F3E7D0]">
                 {card.title}
               </h4>
               <span
-                className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[9.5px] font-extrabold uppercase text-white ${
-                  card.discipline === 'linalg' ? 'bg-[#1CB0F6]' : 'bg-[#FF9600]'
+                className={`shrink-0 whitespace-nowrap border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                  card.discipline === 'linalg'
+                    ? 'border-[#C89B3C] bg-[#261E14] text-[#E0B95F]'
+                    : 'border-[#9E1B1B] bg-[#241111] text-[#F5B0B0]'
                 }`}
               >
                 {card.discipline === 'linalg' ? 'LinAlg 1' : 'Analysis 1'}
               </span>
             </div>
-            <div className="mt-2 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-center text-sm text-[#0F172A]">
+            <div className="parchment-tablet mt-2 overflow-x-auto px-2.5 py-2 text-center text-xs">
               <KaTeXMath latex={card.latex} />
             </div>
-            <p className="mt-2 text-[11px] font-semibold leading-snug text-[#475569]">
+            <p className="mt-2 text-xs italic leading-snug text-[#B5A792]">
               {card.tip}
             </p>
           </div>

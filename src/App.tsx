@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { sfx } from './audio/sfx';
-import { SnapBattle, type SnapMatchResult } from './components/SnapBattle';
+import { BossBattle, type BossRunSummary } from './components/BossBattle';
 import { SnapHome } from './components/SnapHome';
 import {
   isNativeAndroidApk,
@@ -9,12 +9,12 @@ import {
   signInWithGoogleTokens,
   subscribeAuth,
 } from './firebase/client';
-import { ensureLeaderboardProfile, type MultiplayerRoom } from './game/multiplayerService';
 import {
-  loadSnapProfile,
-  saveSnapProfile,
-  type SnapProfile,
-} from './game/snapCards';
+  loadBossProfile,
+  saveBossProfile,
+  type BossProfile,
+} from './game/bossEngine';
+import { ensureLeaderboardProfile } from './game/multiplayerService';
 
 function ApkBrowserLoginBridge() {
   const [status, setStatus] = useState<'idle' | 'signing_in' | 'ready' | 'error'>('idle');
@@ -45,23 +45,23 @@ function ApkBrowserLoginBridge() {
   };
 
   return (
-    <div className="app-canvas flex h-[100dvh] w-full items-center justify-center p-4">
-      <div className="app-surface w-full max-w-[360px] rounded-3xl p-6 text-center">
-        <h1 className="font-display text-2xl font-extrabold text-[#0F172A]">
-          VECTORIA Login
+    <div className="iron-canvas flex h-[100dvh] w-full items-center justify-center p-4">
+      <div className="iron-panel-gold w-full max-w-[360px] p-6 text-center">
+        <h1 className="font-display text-2xl font-black tracking-widest text-[#E0B95F]">
+          VECTORIA LOGIN
         </h1>
-        <p className="mt-2 text-xs font-semibold text-[#475569]">
-          Melde dich hier sicher in Chrome mit Google an — danach springst du sofort eingeloggt zurück in die Android-App.
+        <p className="mt-2 text-xs italic text-[#C7B9A3]">
+          Melde dich hier sicher in Chrome mit Google an — danach kehrst du eingeloggt in die Android-App zurück.
         </p>
 
         {status === 'ready' && deepLink ? (
           <div className="mt-5 space-y-3">
-            <div className="rounded-2xl bg-[#DCFCE7] px-3 py-2 text-xs font-extrabold text-[#15803D]">
-              Hallo {playerName}! Anmeldung erfolgreich.
+            <div className="border border-[#4D8A62] bg-[#172C1E] px-3 py-2 text-xs font-bold text-[#8ED6A6]">
+              Willkommen, {playerName}! Anmeldung erfolgreich.
             </div>
             <a
               href={deepLink}
-              className="btn-3d btn-3d-green block w-full rounded-2xl py-3 font-display text-sm font-extrabold"
+              className="btn-forged btn-bronze block w-full py-3 font-display text-xs font-extrabold tracking-wider uppercase"
             >
               Zurück zur VECTORIA-App
             </a>
@@ -69,7 +69,7 @@ function ApkBrowserLoginBridge() {
         ) : (
           <div className="mt-5 space-y-3">
             {errMsg && (
-              <div className="rounded-2xl bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#B91C1C]">
+              <div className="border border-[#9E1B1B] bg-[#241111] px-3 py-2 text-xs font-bold text-[#F5B0B0]">
                 {errMsg}
               </div>
             )}
@@ -77,7 +77,7 @@ function ApkBrowserLoginBridge() {
               type="button"
               disabled={status === 'signing_in'}
               onClick={handleBridgeSignIn}
-              className="btn-3d btn-3d-blue w-full rounded-2xl py-3.5 font-display text-sm font-extrabold disabled:opacity-60"
+              className="btn-forged btn-bronze w-full py-3.5 font-display text-xs font-extrabold tracking-wider uppercase disabled:opacity-60"
             >
               {status === 'signing_in' ? 'Anmeldung läuft...' : 'Mit Google anmelden'}
             </button>
@@ -96,16 +96,28 @@ export function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authToast, setAuthToast] = useState<string | null>(null);
-  const [profile, setProfile] = useState<SnapProfile>(() => loadSnapProfile());
+  const [profile, setProfile] = useState<BossProfile>(() => loadBossProfile());
   const [mode, setMode] = useState<'home' | 'battle'>('home');
-  const [activeLiveRoom, setActiveLiveRoom] = useState<MultiplayerRoom | null>(null);
-  const [activeSeed, setActiveSeed] = useState<string | null>(null);
-  const [matchKey, setMatchKey] = useState(1);
+  const [runKey, setRunKey] = useState(1);
   const [audioOn, setAudioOn] = useState(true);
 
   useEffect(() => {
     return subscribeAuth((u) => setUser(u));
   }, []);
+
+  // Native Android APK back button support
+  useEffect(() => {
+    window.onVectoriaBack = () => {
+      if (mode === 'battle') {
+        setMode('home');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      window.onVectoriaBack = undefined;
+    };
+  }, [mode]);
 
   // Native Android APK deep-link token handoff (vectoria://auth#id_token=...)
   useEffect(() => {
@@ -117,7 +129,7 @@ export function App() {
           if (signedInUser) {
             sfx.playConvergenceChime();
             ensureLeaderboardProfile().catch(() => {});
-            setAuthToast(`Online als ${signedInUser.displayName || 'Spieler'}`);
+            setAuthToast(`Online als ${signedInUser.displayName || 'Krieger'}`);
             window.setTimeout(() => setAuthToast(null), 3200);
           }
         })
@@ -150,71 +162,56 @@ export function App() {
     sfx.enabled = audioOn;
   }, [audioOn]);
 
-  const handleUpdateProfile = useCallback((updater: (prev: SnapProfile) => SnapProfile) => {
+  const updateProfile = useCallback((updater: (prev: BossProfile) => BossProfile) => {
     setProfile((prev) => {
       const next = updater(prev);
-      saveSnapProfile(next);
+      saveBossProfile(next);
       return next;
     });
   }, []);
 
-  const handleMatchFinish = useCallback(
-    (result: SnapMatchResult) => {
-      handleUpdateProfile((prev) => {
-        const nextXp = prev.xp + result.xpEarned;
-        const xpNeeded = prev.level * 100;
-        const leveledUp = nextXp >= xpNeeded;
-
-        const mergedTopics = { ...prev.topicStats };
-        for (const item of result.topicOutcomes) {
-          const cur = mergedTopics[item.topic] ?? { solved: 0, total: 0 };
-          mergedTopics[item.topic] = {
-            solved: cur.solved + (item.solved ? 1 : 0),
-            total: cur.total + 1,
-          };
+  const handleFinishRun = useCallback(
+    (summary: BossRunSummary) => {
+      updateProfile((prev) => {
+        const nextWeak = { ...prev.weaknessLog };
+        for (const tag of summary.missedDiagnosticTags) {
+          nextWeak[tag] = (nextWeak[tag] ?? 0) + 1;
         }
-
-        const nextVaults = result.vaultReward
-          ? [
-              ...prev.vaults,
-              { id: `v_${Date.now()}`, tier: result.vaultReward, label: 'Duell-Kapsel' },
-            ].slice(0, 3)
-          : prev.vaults;
-
-        const nextQuests = prev.quests.map((q) => {
-          if (q.claimed) return q;
-          let inc = 0;
-          if (q.kind === 'solve_math') inc = result.mathSolved;
-          if (q.kind === 'win_matches' && result.won) inc = 1;
-          if (q.kind === 'play_cards') inc = result.cardsPlayed;
-          return { ...q, progress: Math.min(q.target, q.progress + inc) };
-        });
-
-        if (user) {
-          ensureLeaderboardProfile().catch(() => {});
-        }
-
-        const mergedWeaknesses = { ...(prev.weaknessLog ?? {}) };
-        for (const tag of result.missedDiagnosticTags ?? []) {
-          mergedWeaknesses[tag] = (mergedWeaknesses[tag] ?? 0) + 1;
-        }
-
         return {
           ...prev,
-          gold: prev.gold + result.goldEarned,
-          trophies: Math.max(0, prev.trophies + result.trophiesDelta),
-          xp: leveledUp ? nextXp - xpNeeded : nextXp,
-          level: leveledUp ? prev.level + 1 : prev.level,
-          wins: prev.wins + (result.won ? 1 : 0),
-          bestStreak: Math.max(prev.bestStreak, result.maxStreak),
-          vaults: nextVaults,
-          quests: nextQuests,
-          topicStats: mergedTopics,
-          weaknessLog: mergedWeaknesses,
+          bestScore: Math.max(prev.bestScore, summary.score),
+          bossesSlain: prev.bossesSlain + summary.bossesSlain,
+          runsWon: prev.runsWon + (summary.won ? 1 : 0),
+          runsPlayed: prev.runsPlayed + 1,
+          totalSolved: prev.totalSolved + summary.solvedCount,
+          totalAttempted: prev.totalAttempted + summary.attemptedCount,
+          weaknessLog: nextWeak,
+        };
+      });
+      if (user) {
+        ensureLeaderboardProfile().catch(() => {});
+      }
+    },
+    [updateProfile, user],
+  );
+
+  const handleCrackWeakness = useCallback(
+    (tag: string) => {
+      updateProfile((prev) => {
+        const nextWeak = { ...prev.weaknessLog };
+        if (nextWeak[tag] && nextWeak[tag] > 1) {
+          nextWeak[tag] -= 1;
+        } else {
+          delete nextWeak[tag];
+        }
+        return {
+          ...prev,
+          drillsCracked: prev.drillsCracked + 1,
+          weaknessLog: nextWeak,
         };
       });
     },
-    [handleUpdateProfile, user],
+    [updateProfile],
   );
 
   if (isApkBridgeRoute) {
@@ -222,9 +219,9 @@ export function App() {
   }
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#EEF2F6]">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0E0D0C]">
       {authToast && (
-        <div className="pointer-events-none fixed left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full bg-[#0F172A] px-4 py-1.5 font-display text-xs font-extrabold text-white shadow-xl">
+        <div className="pointer-events-none fixed left-1/2 top-3 z-[60] -translate-x-1/2 border-2 border-[#C89B3C] bg-[#141210] px-4 py-1.5 font-display text-xs font-bold text-[#E0B95F] shadow-[3px_3px_0_#050404]">
           {authToast}
         </div>
       )}
@@ -234,33 +231,20 @@ export function App() {
           profile={profile}
           audioOn={audioOn}
           onToggleAudio={() => setAudioOn((a) => !a)}
-          onStartMatch={(opts) => {
-            setActiveLiveRoom(opts?.liveRoom ?? null);
-            setActiveSeed(opts?.seedCode ?? null);
-            setMatchKey((k) => k + 1);
+          onStartRun={() => {
+            setRunKey((k) => k + 1);
             setMode('battle');
           }}
-          onUpdateProfile={handleUpdateProfile}
+          onCrackWeakness={handleCrackWeakness}
         />
       ) : (
-        <SnapBattle
-          key={`snap_match_${matchKey}`}
-          profile={profile}
-          liveRoom={activeLiveRoom}
-          seedCode={activeSeed}
+        <BossBattle
+          key={`boss_run_${runKey}`}
           audioOn={audioOn}
           onToggleAudio={() => setAudioOn((a) => !a)}
-          onFinish={handleMatchFinish}
-          onExit={() => {
-            setActiveLiveRoom(null);
-            setActiveSeed(null);
-            setMode('home');
-          }}
-          onPlayAgain={() => {
-            setActiveLiveRoom(null);
-            setActiveSeed(null);
-            setMatchKey((k) => k + 1);
-          }}
+          onFinishRun={handleFinishRun}
+          onExit={() => setMode('home')}
+          onRestart={() => setRunKey((k) => k + 1)}
         />
       )}
     </div>

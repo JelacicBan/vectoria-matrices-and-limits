@@ -1,5 +1,19 @@
 export type Vec2 = readonly [number, number];
 export type Mat2 = readonly [readonly [number, number], readonly [number, number]];
+export type Mat3 = readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+];
+
+export function determinant3x3(M: Mat3): number {
+  const [[a, b, c], [d, e, f], [g, h, i]] = M;
+  return (
+    a * (e * i - f * h) -
+    b * (d * i - f * g) +
+    c * (d * h - e * g)
+  );
+}
 
 export const EPSILON = 1e-6;
 
