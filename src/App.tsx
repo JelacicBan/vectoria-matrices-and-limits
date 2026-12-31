@@ -98,6 +98,8 @@ export function App() {
   const [authToast, setAuthToast] = useState<string | null>(null);
   const [profile, setProfile] = useState<BossProfile>(() => loadBossProfile());
   const [mode, setMode] = useState<'home' | 'battle'>('home');
+  const [activeDiscipline, setActiveDiscipline] = useState<'mixed' | 'linalg' | 'analysis'>('mixed');
+  const [activeLiveRoom, setActiveLiveRoom] = useState<import('./game/multiplayerService').MultiplayerRoom | null>(null);
   const [runKey, setRunKey] = useState(1);
   const [audioOn, setAudioOn] = useState(true);
 
@@ -231,7 +233,9 @@ export function App() {
           profile={profile}
           audioOn={audioOn}
           onToggleAudio={() => setAudioOn((a) => !a)}
-          onStartRun={() => {
+          onStartRun={(opts) => {
+            setActiveDiscipline(opts.discipline);
+            setActiveLiveRoom(opts.liveRoom ?? null);
             setRunKey((k) => k + 1);
             setMode('battle');
           }}
@@ -240,11 +244,19 @@ export function App() {
       ) : (
         <BossBattle
           key={`boss_run_${runKey}`}
+          disciplineFilter={activeDiscipline}
+          liveRoom={activeLiveRoom}
           audioOn={audioOn}
           onToggleAudio={() => setAudioOn((a) => !a)}
           onFinishRun={handleFinishRun}
-          onExit={() => setMode('home')}
-          onRestart={() => setRunKey((k) => k + 1)}
+          onExit={() => {
+            setActiveLiveRoom(null);
+            setMode('home');
+          }}
+          onRestart={() => {
+            setActiveLiveRoom(null);
+            setRunKey((k) => k + 1);
+          }}
         />
       )}
     </div>

@@ -24,9 +24,10 @@ function getCardImageUrl(cardId: MedievalCardId): string {
     case 'golem':
       return CARD_IMAGE_URLS.golem;
     case 'feuerregen':
+      return CARD_IMAGE_URLS.lance;
     case 'frostwelle':
     default:
-      return CARD_IMAGE_URLS.lance;
+      return CARD_IMAGE_URLS.frost;
   }
 }
 

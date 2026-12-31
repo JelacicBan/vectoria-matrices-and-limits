@@ -10,6 +10,7 @@ import {
   Skull,
   Swords,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -21,17 +22,18 @@ import {
   signInWithGoogle,
   signOutGoogle,
 } from '../firebase/client';
-import {
-  BOSS_ROSTER,
-  type BossProfile,
-} from '../game/bossEngine';
+import type { BossProfile } from '../game/bossEngine';
+import { CAMPAIGN_BOSSES } from '../game/medievalArena';
 import {
   ensureLeaderboardProfile,
   fetchGlobalLeaderboard,
   type LeaderboardEntry,
+  type MultiplayerRoom,
 } from '../game/multiplayerService';
+import { CARD_IMAGE_URLS } from '../game/spriteLoader';
+import type { ExamDiscipline } from '../math/examGenerator';
 import { FormulaSheetTab } from './FormulaSheetTab';
-import { BossCrestSvg } from './icons/BossCrests';
+import { MultiplayerModal } from './MultiplayerModal';
 
 const APK_URL = 'https://jelacicban.github.io/vectoria-matrices-and-limits/Vectoria-Royale.apk';
 
@@ -40,7 +42,7 @@ interface SnapHomeProps {
   profile: BossProfile;
   audioOn: boolean;
   onToggleAudio: () => void;
-  onStartRun: () => void;
+  onStartRun: (opts: { discipline: ExamDiscipline; liveRoom?: MultiplayerRoom | null }) => void;
   onCrackWeakness: (tag: string) => void;
 }
 
@@ -53,7 +55,9 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
   onCrackWeakness,
 }) => {
   const [tab, setTab] = useState<'arena' | 'grimoire'>('arena');
+  const [discipline, setDiscipline] = useState<ExamDiscipline>('mixed');
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [mpOpen, setMpOpen] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [lbLoading, setLbLoading] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -145,17 +149,17 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
           </div>
         </header>
 
-        {/* ── MAIN TAB CONTENT (ONLY 2 TABS: ARENA & GRIMOIRE) ─────────── */}
+        {/* ── MAIN TAB CONTENT (2 TABS: ARENA & GRIMOIRE) ──────────────── */}
         <div className="min-h-0 flex-1 overflow-hidden">
           {tab === 'arena' ? (
-            <div className="flex h-full flex-col justify-between overflow-y-auto px-3.5 py-3">
+            <div className="flex h-full flex-col justify-between overflow-y-auto px-3.5 py-2.5">
               {/* Highscore & Run Bilanz */}
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="iron-panel p-2">
                   <div className="font-mono text-base font-extrabold text-[#E0B95F]">
                     {profile.bestScore}
                   </div>
-                  <div className="font-display text-[9.5px] font-bold tracking-wider text-[#9E9282] uppercase">
+                  <div className="font-display text-[9px] font-bold tracking-wider text-[#9E9282] uppercase">
                     Highscore
                   </div>
                 </div>
@@ -163,7 +167,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                   <div className="font-mono text-base font-extrabold text-[#E8DFCE]">
                     {profile.bossesSlain}
                   </div>
-                  <div className="font-display text-[9.5px] font-bold tracking-wider text-[#9E9282] uppercase">
+                  <div className="font-display text-[9px] font-bold tracking-wider text-[#9E9282] uppercase">
                     Bosse besiegt
                   </div>
                 </div>
@@ -171,31 +175,38 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                   <div className="font-mono text-base font-extrabold text-[#8ED6A6]">
                     {accuracy}%
                   </div>
-                  <div className="font-display text-[9.5px] font-bold tracking-wider text-[#9E9282] uppercase">
+                  <div className="font-display text-[9px] font-bold tracking-wider text-[#9E9282] uppercase">
                     Klausur-Quote
                   </div>
                 </div>
               </div>
 
-              {/* 3-Boss Gauntlet Roster */}
-              <div className="my-2.5 space-y-2">
+              {/* 3-Boss Gauntlet Roster with Real Painted Portraits */}
+              <div className="my-2 space-y-1.5">
                 <div className="flex items-center justify-between px-0.5">
-                  <span className="font-display text-[11px] font-bold tracking-widest text-[#C89B3C] uppercase">
-                    Der 3-Boss-Spießrutenlauf
+                  <span className="font-display text-[10.5px] font-bold tracking-widest text-[#C89B3C] uppercase">
+                    3-Boss-Kampagne + Relikte
                   </span>
-                  <span className="font-mono text-[10px] text-[#8F8271]">
+                  <span className="font-mono text-[9.5px] text-[#8F8271]">
                     {profile.runsWon} Runs bezwungen
                   </span>
                 </div>
 
-                {BOSS_ROSTER.map((boss, idx) => (
+                {CAMPAIGN_BOSSES.map((boss, idx) => (
                   <div
                     key={boss.id}
-                    className={`flex items-center gap-2.5 p-2.5 ${
+                    className={`flex items-center gap-2.5 p-2 ${
                       idx === 2 ? 'iron-panel-blood' : 'iron-panel'
                     }`}
                   >
-                    <BossCrestSvg kind={boss.crest} className="h-12 w-12 shrink-0" />
+                    <div className="h-11 w-11 shrink-0 overflow-hidden border-2 border-[#C89B3C] bg-[#14110E]">
+                      <img
+                        src={CARD_IMAGE_URLS[boss.portraitKey]}
+                        alt={boss.name}
+                        className="h-full w-full object-cover"
+                        draggable={false}
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate font-display text-xs font-extrabold text-[#F3E7D0]">
@@ -205,34 +216,69 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                           {boss.maxHp} HP
                         </span>
                       </div>
-                      <p className="truncate text-[11px] italic text-[#A89A86]">
-                        {boss.title}
-                      </p>
                       <span className="mt-0.5 inline-block border border-[#5A4D3E] bg-[#100E0D] px-1.5 py-0.2 font-mono text-[9px] font-bold text-[#C89B3C] uppercase">
-                        {boss.disciplineLabel}
+                        {boss.title}
                       </span>
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* Action Buttons: START RUN + RANGLISTE + APK */}
+              {/* Prüfungs-Fach-Filter + Start Run + 1v1 Freunde + Rangliste */}
               <div className="space-y-2">
+                {/* Discipline Filter */}
+                <div className="grid grid-cols-3 gap-1 border border-[#4A3F32] bg-[#12100E] p-1">
+                  {([
+                    ['mixed', 'Alle Fächer'],
+                    ['linalg', 'Nur LinAlg 1'],
+                    ['analysis', 'Nur Analysis 1'],
+                  ] as const).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        sfx.playCardSnap();
+                        setDiscipline(val);
+                      }}
+                      className={`py-1 font-display text-[10px] font-extrabold uppercase transition ${
+                        discipline === val
+                          ? 'bg-[#C89B3C] text-[#14100B]'
+                          : 'text-[#A89A86] hover:text-[#E8DFCE]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   id="btn-start-run"
                   onClick={() => {
                     sfx.playCritImpact();
                     triggerHaptic('crit');
-                    onStartRun();
+                    onStartRun({ discipline });
                   }}
-                  className="btn-forged btn-blood flex w-full items-center justify-center gap-2 py-3.5 font-display text-base font-black tracking-widest uppercase"
+                  className="btn-forged btn-blood flex w-full items-center justify-center gap-2 py-3 font-display text-sm font-black tracking-widest uppercase"
                 >
                   <Swords className="h-5 w-5 text-[#E0B95F]" />
                   <span>Klausur-Run starten</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    id="btn-open-1v1"
+                    onClick={() => {
+                      sfx.playCardSnap();
+                      setMpOpen(true);
+                    }}
+                    className="btn-forged btn-bronze flex items-center justify-center gap-1.5 py-2 font-display text-xs font-extrabold tracking-wider uppercase"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>1v1 Freunde</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -244,30 +290,16 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
                     <Trophy className="h-3.5 w-3.5 text-[#C89B3C]" />
                     <span>Rangliste</span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sfx.playCardSnap();
-                      setTab('grimoire');
-                    }}
-                    className="btn-forged btn-iron flex items-center justify-center gap-1.5 py-2 font-display text-xs font-bold tracking-wider uppercase"
-                  >
-                    <BookOpen className="h-3.5 w-3.5 text-[#C89B3C]" />
-                    <span>
-                      Grimoire{openWeaknesses > 0 ? ` (${openWeaknesses})` : ''}
-                    </span>
-                  </button>
                 </div>
 
                 {!isInsideApk && (
                   <a
                     href={APK_URL}
                     download="Vectoria-Royale.apk"
-                    className="flex w-full items-center justify-center gap-1.5 border border-[#4A3F32] bg-[#141210] py-1.5 font-mono text-[10.5px] font-bold text-[#A89A86] transition hover:border-[#C89B3C] hover:text-[#E0B95F]"
+                    className="flex w-full items-center justify-center gap-1.5 border border-[#4A3F32] bg-[#141210] py-1.5 font-mono text-[10px] font-bold text-[#A89A86] transition hover:border-[#C89B3C] hover:text-[#E0B95F]"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Android App v10.0 (.APK) herunterladen</span>
+                    <span>Android App v11.0 (.APK) herunterladen</span>
                   </a>
                 )}
               </div>
@@ -288,7 +320,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
               sfx.playCardSnap();
               setTab('arena');
             }}
-            className={`flex items-center justify-center gap-2 py-3 font-display text-xs font-extrabold tracking-widest uppercase transition ${
+            className={`flex items-center justify-center gap-2 py-2.5 font-display text-xs font-extrabold tracking-widest uppercase transition ${
               tab === 'arena'
                 ? 'border-t-2 border-[#C89B3C] bg-[#1F1A15] text-[#E0B95F]'
                 : 'text-[#8F8271]'
@@ -304,7 +336,7 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
               sfx.playCardSnap();
               setTab('grimoire');
             }}
-            className={`relative flex items-center justify-center gap-2 border-l-2 border-[#302820] py-3 font-display text-xs font-extrabold tracking-widest uppercase transition ${
+            className={`relative flex items-center justify-center gap-2 border-l-2 border-[#302820] py-2.5 font-display text-xs font-extrabold tracking-widest uppercase transition ${
               tab === 'grimoire'
                 ? 'border-t-2 border-[#C89B3C] bg-[#1F1A15] text-[#E0B95F]'
                 : 'text-[#8F8271]'
@@ -319,6 +351,22 @@ export const SnapHome: React.FC<SnapHomeProps> = ({
             )}
           </button>
         </nav>
+
+        {/* ── LIVE 1v1 FREUNDE MODAL ───────────────────────────────────── */}
+        <MultiplayerModal
+          open={mpOpen}
+          user={user}
+          playerLevel={Math.max(1, profile.bossesSlain + 1)}
+          onClose={() => setMpOpen(false)}
+          onStartLiveRoom={(room) => {
+            setMpOpen(false);
+            onStartRun({ discipline, liveRoom: room });
+          }}
+          onStartOfflineSeed={() => {
+            setMpOpen(false);
+            onStartRun({ discipline });
+          }}
+        />
 
         {/* ── RANGLISTE MODAL ──────────────────────────────────────────── */}
         <AnimatePresence>

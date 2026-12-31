@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Shield,
   Skull,
+  Sparkles,
   Swords,
   Volume2,
   VolumeX,
@@ -19,20 +20,34 @@ import {
 } from 'lucide-react';
 import { triggerHaptic } from '../audio/haptics';
 import { sfx } from '../audio/sfx';
+import { RELICS, type RelicId } from '../game/bossEngine';
 import {
+  CAMPAIGN_BOSSES,
   DECK_ORDER,
   MEDIEVAL_CARDS,
+  advanceToNextCampaignBoss,
   createMedievalWorld,
   grantMathForgeReward,
   playMedievalCard,
+  spawnRemotePvpCard,
+  type CampaignRelicId,
   type LaneId,
   type MedievalArenaWorld,
   type MedievalCardId,
 } from '../game/medievalArena';
+import {
+  broadcastRoomAction,
+  finalizeMultiplayerRoom,
+  recordVerifiedRoomScore,
+  rejectPendingRoomFinish,
+  subscribeMultiplayerRoom,
+  type MultiplayerRoom,
+} from '../game/multiplayerService';
 import { CARD_IMAGE_URLS } from '../game/spriteLoader';
 import {
   generateAntiRepeatExamTask,
   type ExamDifficultyMode,
+  type ExamDiscipline,
   type ExamTask,
 } from '../math/examGenerator';
 import type { MathTaskOption } from '../math/taskGenerator';
@@ -51,6 +66,8 @@ export interface BossRunSummary {
 }
 
 interface BossBattleProps {
+  disciplineFilter?: ExamDiscipline;
+  liveRoom?: MultiplayerRoom | null;
   audioOn: boolean;
   onToggleAudio: () => void;
   onFinishRun: (summary: BossRunSummary) => void;
@@ -71,40 +88,74 @@ interface AttemptRecord {
 
 const FAN_ANGLES = [-3.2, -1.0, 1.0, 3.2];
 
-const BOSS_INTENTS = [
-  { label: 'Eiserner Hieb · 14 DMG', kind: 'attack' as const },
-  { label: 'Skelett-Sturm · 2 Einheiten', kind: 'spawn' as const },
-  { label: 'Determinanten-Spalter · 20 DMG', kind: 'attack' as const },
-];
+function pickThreeRelics(owned: CampaignRelicId[]): CampaignRelicId[] {
+  const all = (Object.keys(RELICS) as CampaignRelicId[]).filter((r) => !owned.includes(r));
+  const copy = [...all];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, 3);
+}
 
 export const BossBattle: React.FC<BossBattleProps> = ({
+  disciplineFilter = 'mixed',
+  liveRoom = null,
   audioOn,
   onToggleAudio,
   onFinishRun,
   onExit,
   onRestart,
 }) => {
-  const worldRef = useRef<MedievalArenaWorld>(createMedievalWorld(320));
+  const worldRef = useRef<MedievalArenaWorld>(createMedievalWorld(0, Boolean(liveRoom)));
+  const canvasBoxRef = useRef<HTMLElement | null>(null);
 
   const [hud, setHud] = useState({
     mana: 5.5,
     playerHp: 260,
     playerMaxHp: 260,
-    enemyHp: 320,
-    enemyMaxHp: 320,
+    playerShield: 12,
+    enemyHp: liveRoom ? 300 : CAMPAIGN_BOSSES[0].maxHp,
+    enemyMaxHp: liveRoom ? 300 : CAMPAIGN_BOSSES[0].maxHp,
+    bossIndex: 0,
+    intentLabel: liveRoom ? 'Live 1v1 · Gegner-Züge' : CAMPAIGN_BOSSES[0].intents[0].label,
+    intentProgress: 0,
     furyActive: false,
     winner: null as 'player' | 'enemy' | null,
   });
 
-  // 4-card hand + rotating NEXT queue
+  // 3-Boss Campaign Relic Altar state
+  const [relicAltarOpen, setRelicAltarOpen] = useState(false);
+  const [relicChoices, setRelicChoices] = useState<CampaignRelicId[]>([]);
+  const [bossesDefeatedCount, setBossesDefeatedCount] = useState(0);
+  const [campaignOver, setCampaignOver] = useState<'victory' | 'defeat' | null>(null);
+
+  // 4-card hand + rotating NEXT queue + Drag-and-Drop state
   const [hand, setHand] = useState<MedievalCardId[]>(() => DECK_ORDER.slice(0, 4));
   const [queue, setQueue] = useState<MedievalCardId[]>(() => DECK_ORDER.slice(4));
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
+  const [dragState, setDragState] = useState<{
+    handIdx: number;
+    cardId: MedievalCardId;
+    x: number;
+    y: number;
+    overLane: LaneId | null;
+  } | null>(null);
 
-  // Inline Parchment Mana-Schmiede state (always visible right below Canvas!)
+  // Determine active math discipline (User filter overrides, else follows active Boss!)
+  const resolveDiscipline = useCallback(
+    (bossIdx: number): ExamDiscipline => {
+      if (disciplineFilter !== 'mixed') return disciplineFilter;
+      if (liveRoom) return 'mixed';
+      return CAMPAIGN_BOSSES[Math.min(bossIdx, CAMPAIGN_BOSSES.length - 1)].discipline;
+    },
+    [disciplineFilter, liveRoom],
+  );
+
+  // Inline Parchment Mana-Schmiede state
   const [examMode, setExamMode] = useState<ExamDifficultyMode>('normal');
   const [currentTask, setCurrentTask] = useState<ExamTask>(() =>
-    generateAntiRepeatExamTask('mixed', undefined, Math.random, 'normal'),
+    generateAntiRepeatExamTask(resolveDiscipline(0), undefined, Math.random, 'normal'),
   );
   const [answerFeedback, setAnswerFeedback] = useState<{
     chosenId: string;
@@ -115,46 +166,76 @@ export const BossBattle: React.FC<BossBattleProps> = ({
   const [attemptLog, setAttemptLog] = useState<AttemptRecord[]>([]);
   const [streak, setStreak] = useState(0);
   const [maxStreak, setMaxStreak] = useState(0);
-  const [intentIdx, setIntentIdx] = useState(0);
 
   // Post-battle Debrief modal
   const [endTab, setEndTab] = useState<'summary' | 'debrief'>('summary');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const reportedRef = useRef(false);
 
-  // Cycle boss intent telegraphing cleanly alongside waves
-  useEffect(() => {
-    if (hud.winner) return;
-    const id = window.setInterval(() => {
-      setIntentIdx((i) => (i + 1) % BOSS_INTENTS.length);
-    }, 6500);
-    return () => window.clearInterval(id);
-  }, [hud.winner]);
+  // Live 1v1 Multiplayer room sync
+  const [remoteRoom, setRemoteRoom] = useState<MultiplayerRoom | null>(liveRoom);
+  const seenRemoteIdsRef = useRef<Set<string>>(new Set());
 
-  // 3-second cooldown ticker on wrong answer
   useEffect(() => {
-    if (cooldownMs <= 0) return;
-    const id = window.setInterval(() => {
-      setCooldownMs((prev) => {
-        if (prev <= 100) {
-          setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, examMode));
-          setAnswerFeedback(null);
-          return 0;
+    if (!liveRoom) return;
+    const unsub = subscribeMultiplayerRoom(
+      liveRoom.code,
+      (room) => {
+        setRemoteRoom(room);
+        if (room.status === 'pending_finish' && room.finishRequestedBy) {
+          rejectPendingRoomFinish(room.code).catch(() => {});
         }
-        return prev - 100;
-      });
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [cooldownMs, examMode]);
+      },
+      (action) => {
+        if (action.id && seenRemoteIdsRef.current.has(action.id)) return;
+        if (action.id) seenRemoteIdsRef.current.add(action.id);
+        // Decode "m{0|1}:{cardId}"
+        const parts = action.cardId.split(':');
+        if (parts.length === 2 && parts[0].startsWith('m')) {
+          const lane = parts[0] === 'm1' ? 1 : 0;
+          const cid = parts[1] as MedievalCardId;
+          if (MEDIEVAL_CARDS[cid]) {
+            spawnRemotePvpCard(worldRef.current, cid, lane);
+          }
+        }
+      },
+    );
+    return unsub;
+  }, [liveRoom]);
 
-  // Report match finish once
+  // Handle Boss victory -> Relic Altar (Boss 1 & 2) OR Final Campaign Victory / Defeat!
   useEffect(() => {
-    if (!hud.winner || reportedRef.current) return;
+    if (!hud.winner || relicAltarOpen || campaignOver) return;
+
+    if (hud.winner === 'enemy') {
+      setCampaignOver('defeat');
+      return;
+    }
+
+    // Player destroyed enemy fortress!
+    if (liveRoom || hud.bossIndex >= CAMPAIGN_BOSSES.length - 1) {
+      setBossesDefeatedCount(liveRoom ? 1 : CAMPAIGN_BOSSES.length);
+      setCampaignOver('victory');
+      return;
+    }
+
+    // Open Relic Altar between Boss 1->2 and Boss 2->3!
+    sfx.playConvergenceChime();
+    triggerHaptic('crit');
+    setBossesDefeatedCount(hud.bossIndex + 1);
+    setRelicChoices(pickThreeRelics(worldRef.current.relics));
+    setRelicAltarOpen(true);
+  }, [campaignOver, hud.bossIndex, hud.winner, liveRoom, relicAltarOpen]);
+
+  // Report finished campaign / 1v1 match once
+  useEffect(() => {
+    if (!campaignOver || reportedRef.current) return;
     reportedRef.current = true;
-    const won = hud.winner === 'player';
+    const won = campaignOver === 'victory';
     const solvedCount = attemptLog.filter((a) => a.solved).length;
     const missedDiagnosticTags = attemptLog.filter((a) => !a.solved).map((a) => a.diagnosticTag);
-    const score = (won ? 450 : 120) + solvedCount * 120 + Math.round(hud.playerHp);
+    const slain = won ? (liveRoom ? 1 : CAMPAIGN_BOSSES.length) : bossesDefeatedCount;
+    const score = (won ? 500 : 120) + slain * 250 + solvedCount * 120 + Math.round(hud.playerHp);
 
     if (won) {
       sfx.playConvergenceChime();
@@ -164,16 +245,50 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       triggerHaptic('tower');
     }
 
+    if (remoteRoom) {
+      finalizeMultiplayerRoom(remoteRoom.code, won)
+        .then((finishedRoom) => {
+          if (finishedRoom && finishedRoom.status === 'finished') {
+            return recordVerifiedRoomScore(finishedRoom);
+          }
+          return undefined;
+        })
+        .catch(() => {});
+    }
+
     onFinishRun({
       won,
       score,
-      bossesSlain: won ? 1 : 0,
+      bossesSlain: slain,
       solvedCount,
       attemptedCount: attemptLog.length,
       maxStreak,
       missedDiagnosticTags,
     });
-  }, [attemptLog, hud.playerHp, hud.winner, maxStreak, onFinishRun]);
+  }, [attemptLog, bossesDefeatedCount, campaignOver, hud.playerHp, liveRoom, maxStreak, onFinishRun, remoteRoom]);
+
+  // 3-second cooldown ticker on wrong answer
+  useEffect(() => {
+    if (cooldownMs <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldownMs((prev) => {
+        if (prev <= 100) {
+          setCurrentTask(
+            generateAntiRepeatExamTask(
+              resolveDiscipline(worldRef.current.bossIndex),
+              undefined,
+              Math.random,
+              examMode,
+            ),
+          );
+          setAnswerFeedback(null);
+          return 0;
+        }
+        return prev - 100;
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [cooldownMs, examMode, resolveDiscipline]);
 
   const handleAudioEvent = useCallback((ev: 'slash' | 'heavy' | 'castle') => {
     if (ev === 'castle') {
@@ -193,14 +308,21 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       sfx.playCardSnap();
       setExamMode(nextMode);
       setAnswerFeedback(null);
-      setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, nextMode));
+      setCurrentTask(
+        generateAntiRepeatExamTask(
+          resolveDiscipline(worldRef.current.bossIndex),
+          undefined,
+          Math.random,
+          nextMode,
+        ),
+      );
     },
-    [cooldownMs, examMode],
+    [cooldownMs, examMode, resolveDiscipline],
   );
 
   const handleAnswerInlineMath = useCallback(
     (opt: MathTaskOption) => {
-      if (answerFeedback || cooldownMs > 0 || hud.winner) return;
+      if (answerFeedback || cooldownMs > 0 || campaignOver || relicAltarOpen) return;
       const correct = opt.isCorrect;
       setAnswerFeedback({ chosenId: opt.id, correct });
 
@@ -230,7 +352,14 @@ export const BossBattle: React.FC<BossBattleProps> = ({
           return ns;
         });
         window.setTimeout(() => {
-          setCurrentTask(generateAntiRepeatExamTask('mixed', undefined, Math.random, examMode));
+          setCurrentTask(
+            generateAntiRepeatExamTask(
+              resolveDiscipline(worldRef.current.bossIndex),
+              undefined,
+              Math.random,
+              examMode,
+            ),
+          );
           setAnswerFeedback(null);
         }, 420);
       } else {
@@ -240,7 +369,7 @@ export const BossBattle: React.FC<BossBattleProps> = ({
         setCooldownMs(3000);
       }
     },
-    [answerFeedback, cooldownMs, currentTask, examMode, hud.winner],
+    [answerFeedback, campaignOver, cooldownMs, currentTask, examMode, relicAltarOpen, resolveDiscipline],
   );
 
   const deployCardToLane = useCallback(
@@ -255,17 +384,28 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       sfx.playMatrixLock();
       triggerHaptic('tap');
 
+      if (remoteRoom) {
+        broadcastRoomAction(remoteRoom.code, {
+          kind: 'card',
+          cardId: `m${lane}:${cardId}`,
+          cardLevel: 1,
+          lane: lane === 0 ? 'left' : 'right',
+          multiplier: 1,
+          isSuperCrit: false,
+        }).catch(() => {});
+      }
+
       const nextCard = queue[0] ?? cardId;
       setHand((prev) => prev.map((c, idx) => (idx === handIdx ? nextCard : c)));
       setQueue((prev) => [...prev.slice(1), cardId]);
       setSelectedHandIdx(null);
     },
-    [hand, queue],
+    [hand, queue, remoteRoom],
   );
 
   const handleTapCard = useCallback(
     (idx: number) => {
-      if (hud.winner) return;
+      if (campaignOver || relicAltarOpen) return;
       const cardId = hand[idx];
       const def = MEDIEVAL_CARDS[cardId];
       if (!def || hud.mana < def.cost) {
@@ -286,21 +426,98 @@ export const BossBattle: React.FC<BossBattleProps> = ({
       triggerHaptic('tap');
       setSelectedHandIdx(idx);
     },
-    [deployCardToLane, hand, hud.mana, hud.winner, selectedHandIdx],
+    [campaignOver, deployCardToLane, hand, hud.mana, relicAltarOpen, selectedHandIdx],
+  );
+
+  // Pointer Drag-and-Drop from 4-card hand onto Canvas Left/Right lane!
+  const handleCardPointerDown = useCallback(
+    (idx: number, e: React.PointerEvent) => {
+      if (campaignOver || relicAltarOpen) return;
+      const cardId = hand[idx];
+      const def = MEDIEVAL_CARDS[cardId];
+      if (!def || hud.mana < def.cost) return;
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+
+      const computeOverLane = (cx: number, cy: number): LaneId | null => {
+        const rect = canvasBoxRef.current?.getBoundingClientRect();
+        if (!rect) return null;
+        if (cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom + 36) {
+          return cx - rect.left < rect.width / 2 ? 0 : 1;
+        }
+        return null;
+      };
+
+      const onMove = (me: PointerEvent) => {
+        const dist = Math.hypot(me.clientX - startX, me.clientY - startY);
+        if (!dragging && dist > 14) {
+          dragging = true;
+          setSelectedHandIdx(null);
+        }
+        if (dragging) {
+          setDragState({
+            handIdx: idx,
+            cardId,
+            x: me.clientX,
+            y: me.clientY,
+            overLane: computeOverLane(me.clientX, me.clientY),
+          });
+        }
+      };
+
+      const onUp = (ue: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        if (dragging) {
+          const dropLane = computeOverLane(ue.clientX, ue.clientY);
+          setDragState(null);
+          if (dropLane !== null) {
+            deployCardToLane(idx, dropLane);
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    [campaignOver, deployCardToLane, hand, hud.mana, relicAltarOpen],
   );
 
   const handleCanvasSelectLane = useCallback(
     (lane: LaneId) => {
-      if (selectedHandIdx === null || hud.winner) return;
+      if (selectedHandIdx === null || campaignOver || relicAltarOpen) return;
       deployCardToLane(selectedHandIdx, lane);
     },
-    [deployCardToLane, hud.winner, selectedHandIdx],
+    [campaignOver, deployCardToLane, relicAltarOpen, selectedHandIdx],
   );
 
+  const handleChooseRelic = useCallback(
+    (relicId: CampaignRelicId) => {
+      sfx.playConvergenceChime();
+      triggerHaptic('crit');
+      advanceToNextCampaignBoss(worldRef.current, relicId);
+      setRelicAltarOpen(false);
+      setCurrentTask(
+        generateAntiRepeatExamTask(
+          resolveDiscipline(worldRef.current.bossIndex),
+          undefined,
+          Math.random,
+          examMode,
+        ),
+      );
+      setAnswerFeedback(null);
+    },
+    [examMode, resolveDiscipline],
+  );
+
+  const activeBoss = CAMPAIGN_BOSSES[Math.min(hud.bossIndex, CAMPAIGN_BOSSES.length - 1)];
+  const bossPortraitUrl = CARD_IMAGE_URLS[activeBoss.portraitKey];
   const bossHpPct = Math.max(0, Math.round((hud.enemyHp / Math.max(1, hud.enemyMaxHp)) * 100));
-  const playerShield = worldRef.current.playerShield;
   const manaInt = Math.floor(hud.mana);
-  const currentIntent = BOSS_INTENTS[intentIdx];
   const solvedCount = attemptLog.filter((a) => a.solved).length;
   const missedLogs = attemptLog.filter((a) => !a.solved);
   const orderedLogs = [...missedLogs, ...attemptLog.filter((a) => a.solved)];
@@ -308,7 +525,7 @@ export const BossBattle: React.FC<BossBattleProps> = ({
   return (
     <div className="iron-canvas flex h-[100dvh] w-full justify-center overflow-hidden">
       <div className="relative flex h-full w-full max-w-[440px] flex-col justify-between gap-1.5 px-2 pb-1.5 pt-1.5">
-        {/* ══ ZONE 1: TOP-BAR & BOSS-HEADER (PORTRAIT, HP, INTENT) ══════ */}
+        {/* ══ ZONE 1: TOP-BAR & BOSS-HEADER (PORTRAIT, HP, LIVE INTENT) ═ */}
         <header className="iron-panel-gold flex items-center gap-2 px-2 py-1.5">
           <button
             type="button"
@@ -319,21 +536,28 @@ export const BossBattle: React.FC<BossBattleProps> = ({
             <ArrowLeft className="h-4 w-4 text-[#C89B3C]" />
           </button>
 
-          {/* Real Illustrated Boss Portrait */}
-          <div className="h-10 w-10 shrink-0 overflow-hidden border-2 border-[#C89B3C] bg-[#14110E]">
+          {/* Boss Portrait */}
+          <div className="relative h-10 w-10 shrink-0 overflow-hidden border-2 border-[#C89B3C] bg-[#14110E]">
             <img
-              src={CARD_IMAGE_URLS.boss}
-              alt="Der Eiserne Determinator"
+              src={bossPortraitUrl}
+              alt={activeBoss.name}
               className="h-full w-full object-cover"
               draggable={false}
             />
+            {!liveRoom && (
+              <span className="absolute bottom-0 right-0 bg-[#14110E]/90 px-1 font-mono text-[8px] font-black text-[#E0B95F]">
+                {hud.bossIndex + 1}/3
+              </span>
+            )}
           </div>
 
-          {/* Boss Name, HP Bar & Telegraphed Intent */}
+          {/* Boss Name, HP Bar & Animated Intent Countdown */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-1">
-              <span className="truncate font-display text-[11.5px] font-extrabold text-[#F3E7D0]">
-                Der Eiserne Determinator
+              <span className="truncate font-display text-[11px] font-extrabold text-[#F3E7D0]">
+                {remoteRoom
+                  ? `1v1 · ${remoteRoom.guestName || remoteRoom.hostName}`
+                  : activeBoss.name}
               </span>
               <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#E0B95F]">
                 {Math.ceil(hud.enemyHp)}/{hud.enemyMaxHp}
@@ -347,16 +571,26 @@ export const BossBattle: React.FC<BossBattleProps> = ({
               />
             </div>
 
-            <div className="mt-0.5 flex items-center justify-between text-[9.5px]">
+            <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px]">
               <span className="truncate font-mono font-bold text-[#F5B5B5]">
-                Absicht: {currentIntent.label}
+                Absicht: {hud.intentLabel}
               </span>
               {hud.furyActive && (
-                <span className="ml-1 flex shrink-0 items-center gap-0.5 bg-[#9E7526] px-1 font-display text-[8.5px] font-black text-[#14100B] uppercase">
+                <span className="flex shrink-0 items-center gap-0.5 bg-[#9E7526] px-1 font-display text-[8px] font-black text-[#14100B] uppercase">
                   <Flame className="h-2.5 w-2.5" /> CRIT
                 </span>
               )}
             </div>
+
+            {/* Live Intent Countdown Strip */}
+            {!liveRoom && (
+              <div className="mt-[2px] h-1 w-full bg-[#1C1612]">
+                <div
+                  className="h-full bg-[#C89B3C] transition-all duration-100"
+                  style={{ width: `${Math.round(hud.intentProgress * 100)}%` }}
+                />
+              </div>
+            )}
           </div>
 
           <button
@@ -374,16 +608,17 @@ export const BossBattle: React.FC<BossBattleProps> = ({
         </header>
 
         {/* ══ ZONE 2: MITTELALTER-ARENA (<canvas>, ~42% HÖHE) ═══════════ */}
-        <section className="relative min-h-0 flex-1 w-full">
+        <section ref={canvasBoxRef} className="relative min-h-0 flex-1 w-full">
           <MedievalCanvas
             worldRef={worldRef}
-            slowMo={false}
+            slowMo={relicAltarOpen || Boolean(campaignOver)}
             highlightLanes={selectedHandIdx !== null}
+            dragLane={dragState?.overLane ?? null}
             onSelectLane={handleCanvasSelectLane}
             onHudSync={setHud}
             onAudioEvent={handleAudioEvent}
           />
-          {selectedHandIdx !== null && (
+          {selectedHandIdx !== null && !dragState && (
             <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap border-2 border-[#E0B95F] bg-[#14110E]/95 px-2.5 py-0.5 font-display text-[10px] font-bold text-[#F5E7C4] shadow-[2px_2px_0_#050404]">
               {MEDIEVAL_CARDS[hand[selectedHandIdx]]?.name}: Tippe auf{' '}
               <span className="text-[#E0B95F]">LINKS</span> oder{' '}
@@ -394,7 +629,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
 
         {/* ══ ZONE 3: INLINE MANA-SCHMIEDE (PERGAMENT-TAFEL) ════════════ */}
         <section className="parchment-tablet shrink-0 space-y-1.5 px-2.5 py-2">
-          {/* Header with Normal (+3 Mana) | Klausur (+5 Mana & CRIT) Switch */}
           <div className="flex items-center justify-between gap-1.5 border-b border-[#8A6D3B]/45 pb-1">
             <span className="font-display text-[10px] font-black tracking-wider text-[#3A2914] uppercase">
               Mana-Schmiede
@@ -427,7 +661,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
             </div>
           </div>
 
-          {/* Prompt + Crisp KaTeX Formula */}
           <div className="flex items-center justify-between gap-2">
             <p className="truncate font-serif text-[12px] font-bold text-[#1C1611]">
               {currentTask.prompt}
@@ -443,7 +676,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
             <KaTeXMath latex={currentTask.formulaLatex} />
           </div>
 
-          {/* 3s Wrong-Answer Cooldown Bar OR Clean 2x2 Answer Grid (NO hints!) */}
           {cooldownMs > 0 ? (
             <div className="space-y-1 border-2 border-[#9E1B1B] bg-[#2B1212] px-2.5 py-1.5 text-[#F5E6E6]">
               <div className="flex items-center justify-between text-[10.5px]">
@@ -489,7 +721,6 @@ export const BossBattle: React.FC<BossBattleProps> = ({
 
         {/* ══ ZONE 4: STATUS-LEISTE & ILLUSTRIERTE 4-KARTEN-HAND + NEXT ═ */}
         <footer className="shrink-0 space-y-1.5">
-          {/* Compact Player HP + Shield + 10-Segment Mana Bar */}
           <div className="iron-panel flex items-center gap-2 px-2 py-1">
             <span className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] font-extrabold text-[#F3E7D0]">
               <Heart className="h-3.5 w-3.5 fill-[#9E1B1B] text-[#E05252]" />
@@ -497,7 +728,7 @@ export const BossBattle: React.FC<BossBattleProps> = ({
             </span>
 
             <span className="flex shrink-0 items-center gap-0.5 border border-[#4D8A62] bg-[#172C1E] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-[#8ED6A6]">
-              <Shield className="h-2.5 w-2.5" />+{playerShield} S
+              <Shield className="h-2.5 w-2.5" />+{hud.playerShield} S
             </span>
 
             <div className="flex flex-1 items-center gap-1.5">
@@ -524,28 +755,98 @@ export const BossBattle: React.FC<BossBattleProps> = ({
             </div>
           </div>
 
-          {/* 4 Illustrated Cards + 1 Compact NEXT Preview */}
           <div className="grid grid-cols-[repeat(4,minmax(0,1fr))_48px] gap-1 pt-0.5">
             {hand.map((cardId, idx) => {
               const def = MEDIEVAL_CARDS[cardId];
               return (
-                <MedievalCard
+                <div
                   key={`${cardId}_${idx}`}
-                  cardId={cardId}
-                  selected={selectedHandIdx === idx}
-                  affordable={hud.mana >= def.cost}
-                  fanAngle={FAN_ANGLES[idx]}
-                  onClick={() => handleTapCard(idx)}
-                />
+                  onPointerDown={(e) => handleCardPointerDown(idx, e)}
+                  className="min-w-0 touch-none"
+                >
+                  <MedievalCard
+                    cardId={cardId}
+                    selected={selectedHandIdx === idx || dragState?.handIdx === idx}
+                    affordable={hud.mana >= def.cost}
+                    fanAngle={FAN_ANGLES[idx]}
+                    onClick={() => handleTapCard(idx)}
+                  />
+                </div>
               );
             })}
             <MedievalCard cardId={queue[0] ?? 'ritter'} compactNext />
           </div>
         </footer>
 
+        {/* ── FLOATING DRAG GHOST CARD ────────────────────────────────── */}
+        {dragState && (
+          <div
+            style={{
+              left: dragState.x - 36,
+              top: dragState.y - 54,
+            }}
+            className="pointer-events-none fixed z-50 w-[72px] opacity-90"
+          >
+            <MedievalCard cardId={dragState.cardId} selected affordable />
+          </div>
+        )}
+
+        {/* ══ RELIKT-ALTAR ZWISCHEN BOSS 1->2 UND BOSS 2->3 ════════════ */}
+        <AnimatePresence>
+          {relicAltarOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3"
+            >
+              <motion.div
+                initial={{ scale: 0.92, y: 14 }}
+                animate={{ scale: 1, y: 0 }}
+                className="iron-panel-gold w-full max-w-[380px] space-y-3 p-4"
+              >
+                <div className="text-center">
+                  <span className="font-mono text-[10px] font-bold tracking-widest text-[#C89B3C] uppercase">
+                    {activeBoss.name} bezwungen · +55 HP Rast
+                  </span>
+                  <h3 className="mt-0.5 font-display text-lg font-black text-[#F3E7D0] uppercase">
+                    Wähle 1 Relikt
+                  </h3>
+                </div>
+
+                <div className="space-y-2">
+                  {relicChoices.map((rid) => {
+                    const relic = RELICS[rid as RelicId];
+                    return (
+                      <button
+                        key={rid}
+                        type="button"
+                        onClick={() => handleChooseRelic(rid)}
+                        className="btn-forged btn-iron flex w-full items-start gap-2.5 p-2.5 text-left"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#C89B3C] bg-[#261E14] text-[#E0B95F]">
+                          <Sparkles className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="font-display text-xs font-extrabold text-[#E0B95F]">
+                            {relic.name}
+                          </div>
+                          <p className="mt-0.5 text-xs leading-snug text-[#D6C9B5]">
+                            {relic.description}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* ══ POST-MATCH REVIEW MODAL (BILANZ + KATEX RECHENWEGE) ═══════ */}
         <AnimatePresence>
-          {hud.winner && (
+          {campaignOver && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -556,20 +857,27 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                 initial={{ scale: 0.94, y: 12 }}
                 animate={{ scale: 1, y: 0 }}
                 className={`flex max-h-[86dvh] w-full max-w-[390px] flex-col overflow-hidden p-4 ${
-                  hud.winner === 'player' ? 'iron-panel-gold' : 'iron-panel-blood'
+                  campaignOver === 'victory' ? 'iron-panel-gold' : 'iron-panel-blood'
                 }`}
               >
                 <div className="text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center border-2 border-[#C89B3C] bg-[#14110E] text-[#E0B95F]">
-                    {hud.winner === 'player' ? (
+                    {campaignOver === 'victory' ? (
                       <Swords className="h-6 w-6" />
                     ) : (
                       <Skull className="h-6 w-6 text-[#E05252]" />
                     )}
                   </div>
                   <h2 className="mt-2 font-display text-2xl font-black tracking-wider text-[#F3E7D0] uppercase">
-                    {hud.winner === 'player' ? 'FESTUNG EROBERT!' : 'BURG GEFALLEN'}
+                    {campaignOver === 'victory' ? 'TRIUMPH!' : 'BURG GEFALLEN'}
                   </h2>
+                  <p className="text-xs italic text-[#B5A792]">
+                    {campaignOver === 'victory'
+                      ? liveRoom
+                        ? 'Du hast das 1v1-Duell gewonnen!'
+                        : 'Alle 3 Klausur-Bosse wurden bezwungen!'
+                      : `Gefallen gegen ${activeBoss.name}`}
+                  </p>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-1.5 border border-[#4A3F32] bg-[#0F0D0C] p-1">
@@ -599,10 +907,14 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="iron-panel p-2.5">
                         <div className="font-mono text-base font-extrabold text-[#E0B95F]">
-                          {Math.ceil(hud.playerHp)}
+                          {campaignOver === 'victory'
+                            ? liveRoom
+                              ? '1v1'
+                              : '3/3'
+                            : `${bossesDefeatedCount}/3`}
                         </div>
                         <div className="font-display text-[10px] uppercase text-[#A89A86]">
-                          Burg-HP
+                          Bosse
                         </div>
                       </div>
                       <div className="iron-panel p-2.5">
@@ -702,7 +1014,7 @@ export const BossBattle: React.FC<BossBattleProps> = ({
                     className="btn-forged btn-bronze flex items-center justify-center gap-1.5 py-2.5 font-display text-xs font-extrabold tracking-wider uppercase"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Neue Schlacht
+                    Neuer Run
                   </button>
                 </div>
               </motion.div>

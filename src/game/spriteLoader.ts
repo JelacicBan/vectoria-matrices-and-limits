@@ -1,4 +1,11 @@
-export type SpriteUnitKey = 'knight' | 'archer' | 'mage' | 'golem' | 'skeleton';
+export type SpriteUnitKey =
+  | 'knight'
+  | 'archer'
+  | 'mage'
+  | 'golem'
+  | 'skeleton'
+  | 'orc'
+  | 'darkknight';
 export type SpriteAnimName = 'walk' | 'attack' | 'die';
 
 export interface SpriteSheetConfig {
@@ -23,7 +30,10 @@ export const CARD_IMAGE_URLS = {
   mage: `${BASE}assets/cards/mage.png`,
   golem: `${BASE}assets/cards/golem.png`,
   lance: `${BASE}assets/cards/lance.png`,
+  frost: `${BASE}assets/cards/frost.png`,
   boss: `${BASE}assets/cards/boss.png`,
+  hydra: `${BASE}assets/cards/hydra.png`,
+  inquisitor: `${BASE}assets/cards/inquisitor.png`,
 } as const;
 
 export const SPRITE_SHEET_CONFIGS: Record<SpriteUnitKey, SpriteSheetConfig> = {
@@ -71,6 +81,24 @@ export const SPRITE_SHEET_CONFIGS: Record<SpriteUnitKey, SpriteSheetConfig> = {
     cols: 4,
     rows: { walk: 0, attack: 1, die: 2 },
     fps: { walk: 8, attack: 11, die: 8 },
+  },
+  orc: {
+    key: 'orc',
+    src: `${BASE}assets/units/orc_sheet.png`,
+    frameWidth: 128,
+    frameHeight: 128,
+    cols: 4,
+    rows: { walk: 0, attack: 1, die: 2 },
+    fps: { walk: 7, attack: 10, die: 8 },
+  },
+  darkknight: {
+    key: 'darkknight',
+    src: `${BASE}assets/units/darkknight_sheet.png`,
+    frameWidth: 128,
+    frameHeight: 128,
+    cols: 4,
+    rows: { walk: 0, attack: 1, die: 2 },
+    fps: { walk: 6, attack: 10, die: 7 },
   },
 };
 

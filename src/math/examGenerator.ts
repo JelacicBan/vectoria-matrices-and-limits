@@ -20,15 +20,47 @@ export interface ExamTask {
 }
 
 /**
- * Rolling anti-repeat ring buffer of the last 25 generated task signatures & templates.
+ * Rolling anti-repeat ring buffer of the last 25 generated task signatures & templates,
+ * persisted in localStorage so tasks never repeat even across app restarts.
  */
-const RECENT_SIGNATURES: string[] = [];
-const RECENT_TEMPLATES: string[] = [];
+const RING_STORAGE_KEY = 'vectoria_exam_ring_v11';
 const MAX_HISTORY = 25;
+
+function loadRingState(): { signatures: string[]; templates: string[] } {
+  try {
+    if (typeof localStorage === 'undefined') return { signatures: [], templates: [] };
+    const raw = localStorage.getItem(RING_STORAGE_KEY);
+    if (!raw) return { signatures: [], templates: [] };
+    const parsed = JSON.parse(raw) as { signatures?: string[]; templates?: string[] };
+    return {
+      signatures: Array.isArray(parsed.signatures) ? parsed.signatures.slice(-MAX_HISTORY) : [],
+      templates: Array.isArray(parsed.templates) ? parsed.templates.slice(-MAX_HISTORY) : [],
+    };
+  } catch {
+    return { signatures: [], templates: [] };
+  }
+}
+
+const initialRing = loadRingState();
+const RECENT_SIGNATURES: string[] = initialRing.signatures;
+const RECENT_TEMPLATES: string[] = initialRing.templates;
+
+function persistRingState(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      RING_STORAGE_KEY,
+      JSON.stringify({ signatures: RECENT_SIGNATURES, templates: RECENT_TEMPLATES }),
+    );
+  } catch {
+    // Ignore storage quota / SSR
+  }
+}
 
 export function resetExamHistory(): void {
   RECENT_SIGNATURES.length = 0;
   RECENT_TEMPLATES.length = 0;
+  persistRingState();
 }
 
 export function getRecentExamHistory(): { signatures: readonly string[]; templates: readonly string[] } {
@@ -40,6 +72,7 @@ function recordTaskInHistory(task: ExamTask): void {
   if (RECENT_SIGNATURES.length > MAX_HISTORY) RECENT_SIGNATURES.shift();
   RECENT_TEMPLATES.push(task.templateId);
   if (RECENT_TEMPLATES.length > MAX_HISTORY) RECENT_TEMPLATES.shift();
+  persistRingState();
 }
 
 function randInt(min: number, max: number, rng: () => number): number {
@@ -644,6 +677,185 @@ function genAnInflectionCubic(rng: () => number): ExamTask {
   };
 }
 
+/** 7. 2x2-Matrix-Inverse A^-1 (unimodular det = 1) */
+function genLaInverse2x2(rng: () => number): ExamTask {
+  // Construct [[a, b], [c, d]] with a*d - b*c = 1 via a=1+k*m, b=k, c=m, d=1
+  const k = pick([-3, -2, 2, 3], rng);
+  const m = pick([-2, -1, 1, 2], rng);
+  const a = 1 + k * m;
+  const b = k;
+  const c = m;
+  const d = 1;
+  const correct = `\\begin{pmatrix}${d}&${-b}\\\\${-c}&${a}\\end{pmatrix}`;
+  const wrongs = [
+    `\\begin{pmatrix}${a}&${-b}\\\\${-c}&${d}\\end{pmatrix}`,
+    `\\begin{pmatrix}${d}&${b}\\\\${c}&${a}\\end{pmatrix}`,
+    `\\begin{pmatrix}${-d}&${b}\\\\${c}&${-a}\\end{pmatrix}`,
+  ];
+  return {
+    id: `la_inv_${k}_${m}`,
+    templateId: 'la_inverse_2x2',
+    signature: `la_inv:${k}:${m}`,
+    discipline: 'linalg',
+    topic: 'matrizen',
+    diagnosticTag: 'Matrix-Inverse',
+    categoryBadge: 'LinAlg 1 · Inverse',
+    prompt: 'Bestimme die inverse Matrix A⁻¹ (hier gilt det(A) = 1):',
+    formulaLatex: `A = \\begin{pmatrix}${a}&${b}\\\\${c}&${d}\\end{pmatrix}`,
+    options: buildLatexOpts(correct, wrongs, rng),
+    explanationText: 'Bei 2×2-Matrizen Hauptdiagonale tauschen, Nebendiagonale negieren und durch det(A)=1 teilen.',
+    solutionSteps: [
+      `\\det(A) = (${a})\\cdot 1 - (${b})\\cdot(${c}) = 1`,
+      `A^{-1} = \\frac{1}{1}\\begin{pmatrix}${d}&${-b}\\\\${-c}&${a}\\end{pmatrix}`,
+    ],
+  };
+}
+
+/** 8. Orthogonale Projektion: Skalierungsfaktor <u,v>/||v||^2 */
+function genLaOrthoProj(rng: () => number): ExamTask {
+  const vx = pick([1, 2], rng);
+  const vy = pick([1, 2, -1], rng);
+  const normSq = vx * vx + vy * vy;
+  const ux = randInt(-3, 4, rng);
+  const uy = pick([-2, 1, 2, 3], rng);
+  const dotUV = ux * vx + uy * vy;
+  const correct = fmtFrac(dotUV, normSq);
+  const wrongs = [
+    fmtFrac(dotUV, vx + vy || 1),
+    `${dotUV}`,
+    fmtFrac(-dotUV, normSq),
+    fmtFrac(ux * vy - uy * vx, normSq),
+  ];
+  return {
+    id: `la_proj_${ux}_${uy}_${vx}_${vy}`,
+    templateId: 'la_ortho_proj',
+    signature: `la_proj:${ux}:${uy}:${vx}:${vy}`,
+    discipline: 'linalg',
+    topic: 'vektorraeume',
+    diagnosticTag: 'Orthogonale Projektion',
+    categoryBadge: 'LinAlg 1 · Skalarprodukt',
+    prompt: 'Berechne den Projektionsfaktor λ = ⟨u, v⟩ / ‖v‖²:',
+    formulaLatex: `u=\\begin{pmatrix}${ux}\\\\${uy}\\end{pmatrix},\\quad v=\\begin{pmatrix}${vx}\\\\${vy}\\end{pmatrix}`,
+    options: buildLatexOpts(correct, wrongs, rng),
+    explanationText: `⟨u,v⟩ = ${dotUV} und ‖v‖² = ${vx}² + (${vy})² = ${normSq} ⇒ λ = ${correct}.`,
+    solutionSteps: [
+      `\\langle u, v \\rangle = (${ux})(${vx}) + (${uy})(${vy}) = ${dotUV}`,
+      `\\|v\\|^2 = ${vx}^2 + (${vy})^2 = ${normSq} \\implies \\lambda = ${correct}`,
+    ],
+  };
+}
+
+/** 9. Quotientenregel: f(x) = (ax + b)/(x + c), f'(0) = (ac - b)/c^2 */
+function genAnQuotientDeriv(rng: () => number): ExamTask {
+  const a = randInt(1, 5, rng);
+  const b = pick([-3, -2, 1, 2, 3], rng);
+  const c = pick([1, 2, 3], rng);
+  const num = a * c - b;
+  const den = c * c;
+  const correct = fmtFrac(num, den);
+  const wrongs = [
+    fmtFrac(a * c + b, den),
+    fmtFrac(b - a * c, den),
+    fmtFrac(a, c),
+    fmtFrac(num, c),
+  ];
+  return {
+    id: `an_quot_${a}_${b}_${c}`,
+    templateId: 'an_quotient_deriv',
+    signature: `an_quot:${a}:${b}:${c}`,
+    discipline: 'analysis',
+    topic: 'ableitungen',
+    diagnosticTag: 'Quotientenregel',
+    categoryBadge: 'Analysis 1 · Ableitung',
+    prompt: "Berechne f'(0) mittels Quotientenregel:",
+    formulaLatex: `f(x) = \\frac{${a === 1 ? '' : a}x ${fmtSigned(b)}}{x + ${c}}`,
+    options: buildLatexOpts(correct, wrongs, rng),
+    explanationText: `f'(0) = (u'(0)v(0) − u(0)v'(0)) / v(0)² = (${a}·${c} − (${b})·1) / ${den} = ${correct}.`,
+    solutionSteps: [
+      `f'(x) = \\frac{${a}(x+${c}) - (${a}x ${fmtSigned(b)})\\cdot 1}{(x+${c})^2}`,
+      `f'(0) = \\frac{${a * c} - (${b})}{${den}} = ${correct}`,
+    ],
+  };
+}
+
+/** 10. Klausur-Falle: Fehlersuche & Gegenbeispiele */
+function genKlausurTrap(rng: () => number): ExamTask {
+  const traps: Array<() => ExamTask> = [
+    () => ({
+      id: 'trap_det_add',
+      templateId: 'klausur_proof_bug',
+      signature: 'trap_det_add',
+      discipline: 'linalg',
+      topic: 'determinanten',
+      diagnosticTag: 'Fehlersuche · Determinante',
+      categoryBadge: 'Klausur-Falle · Beweis',
+      prompt: 'Wo liegt der Fehler? „det(I₂ + (−I₂)) = det(I₂) + det(−I₂) = 2“',
+      formulaLatex: '\\det(A + B) \\stackrel{?}{=} \\det(A) + \\det(B)',
+      options: buildLatexOpts(
+        '\\det \\text{ ist nicht additiv } (\\det(0)=0)',
+        [
+          '\\det(-I_2) = -1',
+          'I_2 \\text{ ist singulär}',
+          '\\text{Rechnung ist korrekt}',
+        ],
+        rng,
+      ),
+      explanationText: 'Die Determinante ist multilinear in den Spalten, aber NICHT additiv in Matrizen!',
+      solutionSteps: [
+        'A + B = I_2 - I_2 = 0 \\implies \\det(A+B) = 0 \\neq 2',
+        '\\text{Im Allgemeinen gilt } \\det(A+B) \\neq \\det(A)+\\det(B)',
+      ],
+    }),
+    () => ({
+      id: 'trap_nilpotent',
+      templateId: 'klausur_counterexample',
+      signature: 'trap_nilpotent',
+      discipline: 'linalg',
+      topic: 'matrizen',
+      diagnosticTag: 'Gegenbeispiel · Nilpotent',
+      categoryBadge: 'Klausur-Falle · Gegenbeispiel',
+      prompt: 'Welche Matrix widerlegt „A² = 0 ⇒ A = 0“?',
+      formulaLatex: 'A \\neq 0,\\quad A^2 = 0',
+      options: buildLatexOpts(
+        '\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}',
+        [
+          '\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}',
+          '\\begin{pmatrix}0&1\\\\1&0\\end{pmatrix}',
+          '\\begin{pmatrix}1&1\\\\1&1\\end{pmatrix}',
+        ],
+        rng,
+      ),
+      explanationText: 'Strikte Dreiecksmatrizen mit 0 auf der Diagonale sind nilpotent (A ≠ 0, aber A² = 0).',
+      solutionSteps: [
+        '\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}^2 = \\begin{pmatrix}0&0\\\\0&0\\end{pmatrix}',
+        '\\text{Der Matrizenring besitzt Nullteiler!}',
+      ],
+    }),
+    () => ({
+      id: 'trap_cont_diff',
+      templateId: 'klausur_counterexample',
+      signature: 'trap_cont_diff',
+      discipline: 'analysis',
+      topic: 'stetigkeit',
+      diagnosticTag: 'Gegenbeispiel · Stetig/Diffbar',
+      categoryBadge: 'Klausur-Falle · Gegenbeispiel',
+      prompt: 'Welche Funktion ist auf ℝ stetig, aber bei x = 0 NICHT diffbar?',
+      formulaLatex: 'f \\in C(\\mathbb{R}),\\quad f\'(0) \\text{ existiert nicht}',
+      options: buildLatexOpts(
+        'f(x) = |x|',
+        ['f(x) = x|x|', 'f(x) = x^2', 'f(x) = \\frac{1}{x}'],
+        rng,
+      ),
+      explanationText: '|x| hat bei 0 einen Knick (−1 vs +1). Achtung: x|x| IST bei 0 differenzierbar!',
+      solutionSteps: [
+        '\\lim_{h\\to 0^+} \\frac{|h|}{h} = +1 \\neq -1 = \\lim_{h\\to 0^-} \\frac{|h|}{h}',
+        '\\text{Bei } x|x| \\text{ existiert } f\'(0)=0',
+      ],
+    }),
+  ];
+  return pick(traps, rng)();
+}
+
 const LINALG_GENERATORS = [
   genLaDet3Param,
   genLaRankKernel,
@@ -651,6 +863,8 @@ const LINALG_GENERATORS = [
   genLaLinDepParam,
   genLaBasisCoords,
   genLaDet3Value,
+  genLaInverse2x2,
+  genLaOrthoProj,
 ];
 
 const ANALYSIS_GENERATORS = [
@@ -660,15 +874,19 @@ const ANALYSIS_GENERATORS = [
   genAnParamContinuity,
   genAnDerivComposite,
   genAnInflectionCubic,
+  genAnQuotientDeriv,
 ];
 
 const NORMAL_GENERATORS = [
   genLaEigenNonTriangular,
   genLaBasisCoords,
   genLaRankKernel,
+  genLaInverse2x2,
+  genLaOrthoProj,
   genAnSeriesConvergence,
   genAnParamContinuity,
   genAnInflectionCubic,
+  genAnQuotientDeriv,
 ];
 
 const KLAUSUR_GENERATORS = [
@@ -676,10 +894,13 @@ const KLAUSUR_GENERATORS = [
   genLaLinDepParam,
   genLaDet3Value,
   genLaRankKernel,
+  genLaInverse2x2,
   genAnLimit00,
   genAnLimitInfDiff,
   genAnDerivComposite,
+  genAnQuotientDeriv,
   genAnSeriesConvergence,
+  genKlausurTrap,
 ];
 
 /**
@@ -701,13 +922,17 @@ export function generateAntiRepeatExamTask(
     else if (lower.includes('eigen')) targeted = genLaEigenNonTriangular(rng);
     else if (lower.includes('abhäng')) targeted = genLaLinDepParam(rng);
     else if (lower.includes('basis')) targeted = genLaBasisCoords(rng);
+    else if (lower.includes('inverse')) targeted = genLaInverse2x2(rng);
+    else if (lower.includes('projekt')) targeted = genLaOrthoProj(rng);
     else if (lower.includes('det')) targeted = genLaDet3Value(rng);
     else if (lower.includes('hôpital') || lower.includes('faktor')) targeted = genAnLimit00(rng);
     else if (lower.includes('wurzelgrenz') || lower.includes('∞')) targeted = genAnLimitInfDiff(rng);
+    else if (lower.includes('quotientenregel')) targeted = genAnQuotientDeriv(rng);
     else if (lower.includes('quotient') || lower.includes('wurzelkrit') || lower.includes('reihe')) targeted = genAnSeriesConvergence(rng);
     else if (lower.includes('stetig')) targeted = genAnParamContinuity(rng);
     else if (lower.includes('ketten') || lower.includes('produkt')) targeted = genAnDerivComposite(rng);
     else if (lower.includes('wende') || lower.includes('extrem')) targeted = genAnInflectionCubic(rng);
+    else if (lower.includes('fehler') || lower.includes('gegenbeispiel')) targeted = genKlausurTrap(rng);
 
     if (targeted) {
       recordTaskInHistory(targeted);

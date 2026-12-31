@@ -204,10 +204,84 @@ export interface ArenaFloatingText {
   large?: boolean;
 }
 
+export type CampaignRelicId =
+  | 'blutkelch'
+  | 'runenschild'
+  | 'schleifstein'
+  | 'stundenglas'
+  | 'eisenherz'
+  | 'kettenbrecher';
+
+export interface CampaignBossIntent {
+  kind: 'strike' | 'wave';
+  label: string;
+  damage: number;
+  cooldownSec: number;
+}
+
+export interface CampaignBossDef {
+  id: string;
+  name: string;
+  title: string;
+  discipline: 'linalg' | 'analysis' | 'mixed';
+  portraitKey: 'boss' | 'hydra' | 'inquisitor';
+  maxHp: number;
+  intents: CampaignBossIntent[];
+}
+
+export const CAMPAIGN_BOSSES: CampaignBossDef[] = [
+  {
+    id: 'determinator',
+    name: 'Der Eiserne Determinator',
+    title: 'Lineare Algebra 1',
+    discipline: 'linalg',
+    portraitKey: 'boss',
+    maxHp: 260,
+    intents: [
+      { kind: 'strike', label: 'Eiserner Hieb · 16 DMG', damage: 16, cooldownSec: 8.5 },
+      { kind: 'wave', label: 'Skelett-Sturm · 2 Lanes', damage: 0, cooldownSec: 9.0 },
+      { kind: 'strike', label: 'Determinanten-Spalter · 24 DMG', damage: 24, cooldownSec: 9.5 },
+    ],
+  },
+  {
+    id: 'hydra',
+    name: 'Die Reihen-Hydra',
+    title: 'Analysis 1',
+    discipline: 'analysis',
+    portraitKey: 'hydra',
+    maxHp: 320,
+    intents: [
+      { kind: 'strike', label: 'Divergenz-Biss · 20 DMG', damage: 20, cooldownSec: 8.0 },
+      { kind: 'wave', label: 'Ork-Flut · 2 Lanes', damage: 0, cooldownSec: 8.5 },
+      { kind: 'strike', label: 'Partialsummen-Woge · 28 DMG', damage: 28, cooldownSec: 9.0 },
+    ],
+  },
+  {
+    id: 'inquisitor',
+    name: "Großinquisitor L'Hôpital",
+    title: 'LinAlg 1 & Analysis 1',
+    discipline: 'mixed',
+    portraitKey: 'inquisitor',
+    maxHp: 390,
+    intents: [
+      { kind: 'strike', label: 'Inquisitions-Urteil · 22 DMG', damage: 22, cooldownSec: 7.5 },
+      { kind: 'wave', label: 'Dunkelritter-Garde · 2 Lanes', damage: 0, cooldownSec: 8.5 },
+      { kind: 'strike', label: '0/0-Exekution · 32 DMG', damage: 32, cooldownSec: 9.0 },
+    ],
+  },
+];
+
 export interface MedievalArenaWorld {
   width: number;
   height: number;
   elapsed: number;
+  bossIndex: number; // 0..2
+  isLivePvp: boolean;
+  relics: CampaignRelicId[];
+  runeShieldAvailable: boolean;
+  intentIndex: number;
+  intentTimer: number;
+  intentDuration: number;
   playerCastleHp: number;
   playerCastleMaxHp: number;
   playerShield: number;
@@ -237,16 +311,37 @@ export const LANE_X: [number, number] = [110, 280];
 export const ENEMY_CASTLE_Y = 58;
 export const PLAYER_CASTLE_Y = 384;
 
-export function createMedievalWorld(bossMaxHp = 320): MedievalArenaWorld {
+export function getActiveCampaignBoss(world: MedievalArenaWorld): CampaignBossDef {
+  return CAMPAIGN_BOSSES[Math.min(world.bossIndex, CAMPAIGN_BOSSES.length - 1)];
+}
+
+export function getActiveBossIntent(world: MedievalArenaWorld): CampaignBossIntent {
+  const boss = getActiveCampaignBoss(world);
+  return boss.intents[world.intentIndex % boss.intents.length];
+}
+
+export function createMedievalWorld(
+  bossIndex = 0,
+  isLivePvp = false,
+): MedievalArenaWorld {
+  const boss = CAMPAIGN_BOSSES[Math.min(bossIndex, CAMPAIGN_BOSSES.length - 1)];
+  const firstIntent = boss.intents[0];
   const world: MedievalArenaWorld = {
     width: WORLD_W,
     height: WORLD_H,
     elapsed: 0,
+    bossIndex,
+    isLivePvp,
+    relics: [],
+    runeShieldAvailable: false,
+    intentIndex: 0,
+    intentTimer: firstIntent.cooldownSec,
+    intentDuration: firstIntent.cooldownSec,
     playerCastleHp: 260,
     playerCastleMaxHp: 260,
     playerShield: 12,
-    enemyCastleHp: bossMaxHp,
-    enemyCastleMaxHp: bossMaxHp,
+    enemyCastleHp: isLivePvp ? 300 : boss.maxHp,
+    enemyCastleMaxHp: isLivePvp ? 300 : boss.maxHp,
     playerCastleFlash: 0,
     enemyCastleFlash: 0,
     mana: 5.5,
@@ -254,7 +349,7 @@ export function createMedievalWorld(bossMaxHp = 320): MedievalArenaWorld {
     furyTimer: 0,
     shakeTime: 0,
     shakeMagnitude: 0,
-    enemySpawnTimer: 2.2,
+    enemySpawnTimer: isLivePvp ? 9999 : 2.6,
     waveCount: 0,
     nextEntityId: 1,
     units: [],
@@ -267,10 +362,93 @@ export function createMedievalWorld(bossMaxHp = 320): MedievalArenaWorld {
 
   // Start with immediate living medieval skirmish so frame 1 is alive!
   spawnUnit(world, 'player', 'ritter', 0, PLAYER_CASTLE_Y - 34);
-  spawnUnit(world, 'enemy', 'skelett', 0, ENEMY_CASTLE_Y + 34);
-  spawnUnit(world, 'enemy', 'ork', 1, ENEMY_CASTLE_Y + 26);
+  if (!isLivePvp) {
+    spawnUnit(world, 'enemy', 'skelett', 0, ENEMY_CASTLE_Y + 34);
+    spawnUnit(world, 'enemy', 'ork', 1, ENEMY_CASTLE_Y + 26);
+  }
 
   return world;
+}
+
+/**
+ * Equips the chosen Relic after defeating a Boss and transitions the arena to the next Boss!
+ */
+export function advanceToNextCampaignBoss(
+  world: MedievalArenaWorld,
+  chosenRelic: CampaignRelicId,
+): void {
+  if (!world.relics.includes(chosenRelic)) {
+    world.relics.push(chosenRelic);
+  }
+  const nextIdx = Math.min(world.bossIndex + 1, CAMPAIGN_BOSSES.length - 1);
+  const nextBoss = CAMPAIGN_BOSSES[nextIdx];
+  const firstIntent = nextBoss.intents[0];
+
+  if (chosenRelic === 'eisenherz') {
+    world.playerCastleMaxHp += 40;
+    world.playerCastleHp = Math.min(world.playerCastleMaxHp, world.playerCastleHp + 75);
+  } else {
+    world.playerCastleHp = Math.min(world.playerCastleMaxHp, world.playerCastleHp + 55);
+  }
+
+  world.bossIndex = nextIdx;
+  world.enemyCastleHp = nextBoss.maxHp;
+  world.enemyCastleMaxHp = nextBoss.maxHp;
+  world.playerShield = Math.max(world.playerShield, 12);
+  world.runeShieldAvailable = world.relics.includes('runenschild');
+  world.intentIndex = 0;
+  world.intentTimer = firstIntent.cooldownSec;
+  world.intentDuration = firstIntent.cooldownSec;
+  world.mana = world.relics.includes('kettenbrecher') ? 7.5 : 5.5;
+  world.furyTimer = 0;
+  world.enemySpawnTimer = 2.4;
+  world.waveCount = 0;
+  world.units = [];
+  world.projectiles = [];
+  world.slashes = [];
+  world.particles = [];
+  world.floatingTexts = [];
+  world.winner = null;
+
+  spawnUnit(world, 'player', 'ritter', 0, PLAYER_CASTLE_Y - 34);
+  spawnUnit(world, 'enemy', nextIdx === 2 ? 'dunkelritter' : 'ork', 1, ENEMY_CASTLE_Y + 26);
+  spawnUnit(world, 'enemy', 'skelett', 0, ENEMY_CASTLE_Y + 34);
+}
+
+/**
+ * Spawns a remote 1v1 friend's played card onto the enemy side of the lane!
+ */
+export function spawnRemotePvpCard(
+  world: MedievalArenaWorld,
+  cardId: MedievalCardId,
+  lane: LaneId,
+): void {
+  if (world.winner) return;
+  if (cardId === 'ritter') spawnUnit(world, 'enemy', 'ork', lane);
+  else if (cardId === 'bogenschuetze') {
+    spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 24, -12);
+    spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 34, 12);
+  } else if (cardId === 'golem') spawnUnit(world, 'enemy', 'dunkelritter', lane);
+  else if (cardId === 'feuermagier') spawnUnit(world, 'enemy', 'ork', lane);
+  else {
+    // Remote spell deals 20 siege damage (absorbed by playerShield first)
+    const blocked = Math.min(world.playerShield, 20);
+    world.playerShield -= blocked;
+    const through = 20 - blocked;
+    world.playerCastleHp = Math.max(0, world.playerCastleHp - through);
+    world.playerCastleFlash = 0.2;
+    world.shakeTime = 0.2;
+    world.shakeMagnitude = 4;
+    world.floatingTexts.push({
+      x: LANE_X[lane],
+      y: PLAYER_CASTLE_Y - 20,
+      text: through > 0 ? `-${through} ZAUBER!` : 'GEBLOCKT!',
+      color: through > 0 ? '#FF6B6B' : '#8ED6A6',
+      life: 1.0,
+      maxLife: 1.0,
+      large: true,
+    });
+  }
 }
 
 export function spawnUnit(
@@ -478,6 +656,9 @@ export function grantMathForgeReward(
   if (shieldGain > 0) {
     world.playerShield = Math.min(40, world.playerShield + shieldGain);
   }
+  if (grantCrit && world.relics.includes('blutkelch')) {
+    world.playerCastleHp = Math.min(world.playerCastleMaxHp, world.playerCastleHp + 12);
+  }
   world.floatingTexts.push({
     x: WORLD_W / 2,
     y: PLAYER_CASTLE_Y - 58,
@@ -488,6 +669,38 @@ export function grantMathForgeReward(
     large: true,
   });
   spawnParticles(world, WORLD_W / 2, PLAYER_CASTLE_Y - 30, grantCrit ? '#E0B95F' : '#A855F7', 16);
+}
+
+function applyDamageToPlayerCastle(world: MedievalArenaWorld, rawDmg: number, label: string, x: number): void {
+  if (world.runeShieldAvailable) {
+    world.runeShieldAvailable = false;
+    world.floatingTexts.push({
+      x,
+      y: PLAYER_CASTLE_Y - 18,
+      text: 'RUNENSCHILD!',
+      color: '#8ED6A6',
+      life: 1.1,
+      maxLife: 1.1,
+      large: true,
+    });
+    spawnParticles(world, x, PLAYER_CASTLE_Y - 10, '#8ED6A6', 12);
+    return;
+  }
+  const blocked = Math.min(world.playerShield, rawDmg);
+  world.playerShield -= blocked;
+  const through = rawDmg - blocked;
+  world.playerCastleHp = Math.max(0, world.playerCastleHp - through);
+  world.playerCastleFlash = 0.2;
+  world.floatingTexts.push({
+    x,
+    y: PLAYER_CASTLE_Y - 14,
+    text: through > 0 ? `-${through} ${label}` : 'SCHILD BLOCKT!',
+    color: through > 0 ? '#FF6B6B' : '#8ED6A6',
+    life: 0.95,
+    maxLife: 0.95,
+    large: true,
+  });
+  spawnParticles(world, x, PLAYER_CASTLE_Y - 8, through > 0 ? '#C93838' : '#8ED6A6', 10);
 }
 
 function applyDamageToUnit(
@@ -536,26 +749,60 @@ export function stepMedievalWorld(
 
   const dt = Math.min(0.05, rawDt) * timeScale;
   world.elapsed += dt;
-  world.mana = Math.min(world.maxMana, world.mana + dt * 0.52);
+  const manaRegenRate = world.relics.includes('stundenglas') ? 0.65 : 0.52;
+  world.mana = Math.min(world.maxMana, world.mana + dt * manaRegenRate);
   if (world.furyTimer > 0) world.furyTimer = Math.max(0, world.furyTimer - dt);
   if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - rawDt);
   if (world.playerCastleFlash > 0) world.playerCastleFlash = Math.max(0, world.playerCastleFlash - dt);
   if (world.enemyCastleFlash > 0) world.enemyCastleFlash = Math.max(0, world.enemyCastleFlash - dt);
 
-  // Enemy AI wave spawning
-  world.enemySpawnTimer -= dt;
-  if (world.enemySpawnTimer <= 0) {
-    world.waveCount += 1;
-    const lane: LaneId = world.waveCount % 2 === 0 ? 0 : 1;
-    if (world.waveCount % 4 === 0) {
-      spawnUnit(world, 'enemy', 'dunkelritter', lane);
-    } else if (world.waveCount % 2 === 0) {
-      spawnUnit(world, 'enemy', 'ork', lane);
-    } else {
-      spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 24, -10);
-      spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 34, 10);
+  // Live Telegraphed Boss Intent Countdown (Campaign mode)
+  if (!world.isLivePvp) {
+    world.intentTimer -= dt;
+    if (world.intentTimer <= 0) {
+      const boss = getActiveCampaignBoss(world);
+      const intent = getActiveBossIntent(world);
+      if (intent.kind === 'strike') {
+        applyDamageToPlayerCastle(world, intent.damage, 'BOSS-HIEB!', WORLD_W / 2);
+        world.shakeTime = 0.24;
+        world.shakeMagnitude = 5.0;
+        events.hadCastleHit = true;
+      } else {
+        // Coordinated 2-lane boss wave!
+        const heavyKind: UnitKind = world.bossIndex === 2 ? 'dunkelritter' : 'ork';
+        spawnUnit(world, 'enemy', heavyKind, 0, ENEMY_CASTLE_Y + 26);
+        spawnUnit(world, 'enemy', 'skelett', 1, ENEMY_CASTLE_Y + 28);
+        world.floatingTexts.push({
+          x: WORLD_W / 2,
+          y: ENEMY_CASTLE_Y + 46,
+          text: 'BOSS-WELLE!',
+          color: '#FF7B7B',
+          life: 1.0,
+          maxLife: 1.0,
+          large: true,
+        });
+      }
+      world.intentIndex = (world.intentIndex + 1) % boss.intents.length;
+      const nextIntent = boss.intents[world.intentIndex];
+      world.intentTimer = nextIntent.cooldownSec;
+      world.intentDuration = nextIntent.cooldownSec;
     }
-    world.enemySpawnTimer = Math.max(3.6, 5.8 - world.waveCount * 0.12);
+
+    // Standard Enemy AI wave spawning
+    world.enemySpawnTimer -= dt;
+    if (world.enemySpawnTimer <= 0) {
+      world.waveCount += 1;
+      const lane: LaneId = world.waveCount % 2 === 0 ? 0 : 1;
+      if (world.waveCount % 4 === 0 || (world.bossIndex === 2 && world.waveCount % 3 === 0)) {
+        spawnUnit(world, 'enemy', 'dunkelritter', lane);
+      } else if (world.waveCount % 2 === 0) {
+        spawnUnit(world, 'enemy', 'ork', lane);
+      } else {
+        spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 24, -10);
+        spawnUnit(world, 'enemy', 'skelett', lane, ENEMY_CASTLE_Y + 34, 10);
+      }
+      world.enemySpawnTimer = Math.max(3.8, 6.0 - world.waveCount * 0.1 - world.bossIndex * 0.35);
+    }
   }
 
   // Update units
@@ -596,7 +843,8 @@ export function stepMedievalWorld(
         u.swingTimer = 0.24;
 
         const isFury = u.team === 'player' && world.furyTimer > 0;
-        const dmg = Math.round(u.atk * (isFury ? 1.35 : 1.0));
+        const relicAtkMult = u.team === 'player' && world.relics.includes('schleifstein') ? 1.2 : 1.0;
+        const dmg = Math.round(u.atk * (isFury ? 1.35 : 1.0) * relicAtkMult);
 
         if (u.kind === 'bogenschuetze' || u.kind === 'feuermagier') {
           const tx = targetUnit ? targetUnit.x : LANE_X[u.lane];
@@ -648,18 +896,7 @@ export function stepMedievalWorld(
             });
             spawnParticles(world, LANE_X[u.lane], ENEMY_CASTLE_Y + 12, '#E0B95F', 10);
           } else {
-            world.playerCastleHp = Math.max(0, world.playerCastleHp - dmg);
-            world.playerCastleFlash = 0.18;
-            world.floatingTexts.push({
-              x: LANE_X[u.lane],
-              y: PLAYER_CASTLE_Y - 12,
-              text: `-${dmg} BURG!`,
-              color: '#FF6B6B',
-              life: 0.85,
-              maxLife: 0.85,
-              large: true,
-            });
-            spawnParticles(world, LANE_X[u.lane], PLAYER_CASTLE_Y - 8, '#C93838', 10);
+            applyDamageToPlayerCastle(world, dmg, 'BURG!', LANE_X[u.lane]);
           }
           world.shakeTime = 0.2;
           world.shakeMagnitude = 4.5;

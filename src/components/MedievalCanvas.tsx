@@ -3,6 +3,7 @@ import {
   LANE_X,
   WORLD_H,
   WORLD_W,
+  getActiveBossIntent,
   stepMedievalWorld,
   type ArenaUnit,
   type LaneId,
@@ -15,13 +16,18 @@ interface MedievalCanvasProps {
   worldRef: React.MutableRefObject<MedievalArenaWorld>;
   slowMo: boolean;
   highlightLanes: boolean;
+  dragLane?: LaneId | null;
   onSelectLane: (lane: LaneId) => void;
   onHudSync: (snap: {
     mana: number;
     playerHp: number;
     playerMaxHp: number;
+    playerShield: number;
     enemyHp: number;
     enemyMaxHp: number;
+    bossIndex: number;
+    intentLabel: string;
+    intentProgress: number;
     furyActive: boolean;
     winner: 'player' | 'enemy' | null;
   }) => void;
@@ -38,6 +44,10 @@ function mapUnitKindToSpriteKey(kind: UnitKind): SpriteUnitKey {
       return 'mage';
     case 'golem':
       return 'golem';
+    case 'ork':
+      return 'orc';
+    case 'dunkelritter':
+      return 'darkknight';
     default:
       return 'skeleton';
   }
@@ -47,6 +57,7 @@ function drawArenaBackground(
   ctx: CanvasRenderingContext2D,
   world: MedievalArenaWorld,
   highlightLanes: boolean,
+  dragLane: LaneId | null,
 ) {
   const bgImg = spriteLoader.getReadyImage('arena_bg');
   if (bgImg) {
@@ -77,26 +88,29 @@ function drawArenaBackground(
     ctx.fillRect(0, WORLD_H - 64, WORLD_W, 64);
   }
 
-  // Interactive lane deployment highlights when a card is selected
-  if (highlightLanes) {
-    const pulse = 0.22 + 0.1 * Math.sin(world.elapsed * 7);
+  // Interactive lane deployment highlights when selecting or dragging a card
+  if (highlightLanes || dragLane !== null) {
+    const pulse = 0.2 + 0.1 * Math.sin(world.elapsed * 7);
     for (let i = 0; i < 2; i += 1) {
+      const isHovered = dragLane === i;
       const lx = LANE_X[i];
-      const boxW = 104;
+      const boxW = 108;
       const left = lx - boxW / 2;
-      ctx.fillStyle = `rgba(224, 185, 95, ${pulse})`;
+      ctx.fillStyle = isHovered
+        ? 'rgba(245, 196, 78, 0.44)'
+        : `rgba(224, 185, 95, ${pulse})`;
       ctx.fillRect(left, 224, boxW, 152);
-      ctx.strokeStyle = '#F5C44E';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isHovered ? '#FFF3B0' : '#F5C44E';
+      ctx.lineWidth = isHovered ? 3 : 2;
       ctx.strokeRect(left + 1, 225, boxW - 2, 150);
 
-      ctx.fillStyle = '#14110E';
-      ctx.fillRect(lx - 34, 286, 68, 22);
+      ctx.fillStyle = isHovered ? '#9E7526' : '#14110E';
+      ctx.fillRect(lx - 36, 286, 72, 22);
       ctx.strokeStyle = '#E0B95F';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(lx - 34, 286, 68, 22);
+      ctx.strokeRect(lx - 36, 286, 72, 22);
 
-      ctx.fillStyle = '#FAF3E6';
+      ctx.fillStyle = isHovered ? '#14100B' : '#FAF3E6';
       ctx.font = 'bold 11px Cinzel, Georgia, serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -159,6 +173,7 @@ export const MedievalCanvas: React.FC<MedievalCanvasProps> = ({
   worldRef,
   slowMo,
   highlightLanes,
+  dragLane = null,
   onSelectLane,
   onHudSync,
   onAudioEvent,
@@ -166,11 +181,13 @@ export const MedievalCanvas: React.FC<MedievalCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const slowMoRef = useRef(slowMo);
   const highlightRef = useRef(highlightLanes);
+  const dragLaneRef = useRef<LaneId | null>(dragLane);
   const onHudSyncRef = useRef(onHudSync);
   const onAudioEventRef = useRef(onAudioEvent);
 
   slowMoRef.current = slowMo;
   highlightRef.current = highlightLanes;
+  dragLaneRef.current = dragLane;
   onHudSyncRef.current = onHudSync;
   onAudioEventRef.current = onAudioEvent;
 
@@ -190,7 +207,7 @@ export const MedievalCanvas: React.FC<MedievalCanvasProps> = ({
       lastTime = now;
 
       const world = worldRef.current;
-      const timeScale = slowMoRef.current ? 0.25 : 1.0;
+      const timeScale = slowMoRef.current ? 0.0 : 1.0;
       const ev = stepMedievalWorld(world, rawDt, timeScale);
 
       if (ev.hadCastleHit) onAudioEventRef.current?.('castle');
@@ -200,12 +217,20 @@ export const MedievalCanvas: React.FC<MedievalCanvasProps> = ({
       hudTimer += rawDt;
       if (hudTimer >= 0.08 || world.winner) {
         hudTimer = 0;
+        const activeIntent = getActiveBossIntent(world);
+        const intentProgress = world.isLivePvp
+          ? 0
+          : Math.max(0, Math.min(1, 1 - world.intentTimer / Math.max(0.1, world.intentDuration)));
         onHudSyncRef.current({
           mana: world.mana,
           playerHp: world.playerCastleHp,
           playerMaxHp: world.playerCastleMaxHp,
+          playerShield: world.playerShield,
           enemyHp: world.enemyCastleHp,
           enemyMaxHp: world.enemyCastleMaxHp,
+          bossIndex: world.bossIndex,
+          intentLabel: world.isLivePvp ? 'Live 1v1 · Gegner-Züge' : activeIntent.label,
+          intentProgress,
           furyActive: world.furyTimer > 0,
           winner: world.winner,
         });
@@ -229,7 +254,7 @@ export const MedievalCanvas: React.FC<MedievalCanvasProps> = ({
       }
 
       // 1. Static Painted Medieval Courtyard / Bridge Background
-      drawArenaBackground(ctx, world, highlightRef.current);
+      drawArenaBackground(ctx, world, highlightRef.current, dragLaneRef.current);
 
       // 2. Sprite-Sheet Units sorted by Y for natural depth
       const sortedUnits = [...world.units].sort((a, b) => a.y - b.y);

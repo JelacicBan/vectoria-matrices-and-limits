@@ -17,14 +17,14 @@ mkdir -p "$BUILD_DIR/res" "$BUILD_DIR/compiled_res" "$BUILD_DIR/gen" "$BUILD_DIR
 cp -r "$ROOT_DIR/dist/." "$BUILD_DIR/assets/www/"
 rm -f "$BUILD_DIR/assets/www/Vectoria-Royale.apk"
 
-# 2. Generate crisp Royal Blue & Gold Shield Launcher Icons (mdpi..xxxhdpi) from hero_knight.webp
+# 2. Generate crisp Dark-Medieval Iron & Bronze Launcher Icons (mdpi..xxxhdpi) from boss.png
 python3 - <<'PY'
 import os
 from PIL import Image, ImageDraw
 
 root = "/home/antigravity"
 build_res = f"{root}/android-apk/build/res"
-knight = Image.open(f"{root}/public/art/hero_knight.webp").convert("RGBA")
+knight = Image.open(f"{root}/public/assets/cards/boss.png").convert("RGBA")
 
 sizes = {
     "mipmap-mdpi": 48,
@@ -34,12 +34,11 @@ sizes = {
     "mipmap-xxxhdpi": 192,
 }
 
-# Build a clean 512x512 master icon first
+# Build a clean 512x512 Dark-Medieval master icon
 master = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
 draw = ImageDraw.Draw(master)
-# Rounded Royal Blue & Gold crest badge
-draw.rounded_rectangle([12, 12, 500, 500], radius=104, fill=(29, 78, 216, 255), outline=(250, 204, 21, 255), width=24)
-draw.rounded_rectangle([40, 40, 472, 472], radius=82, fill=(37, 99, 235, 255), outline=(254, 240, 138, 255), width=8)
+draw.rounded_rectangle([12, 12, 500, 500], radius=92, fill=(20, 17, 14, 255), outline=(200, 155, 60, 255), width=24)
+draw.rounded_rectangle([40, 40, 472, 472], radius=70, fill=(26, 22, 18, 255), outline=(158, 27, 27, 255), width=8)
 
 # Fit knight portrait cleanly inside badge
 knight_copy = knight.copy()
